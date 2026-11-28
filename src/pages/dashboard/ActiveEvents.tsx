@@ -32,12 +32,14 @@ interface EventRound {
 }
 
 interface RegistrationRound {
-  id: string;
+  id: string | null;
   registration_id: string;
   round_id: string;
   status: 'pending' | 'qualified' | 'disqualified';
   prize_rank: '1st' | '2nd' | '3rd' | 'Special Mention' | null;
   feedback: string | null;
+  round_number?: number;
+  round_name?: string;
 }
 
 interface CoParticipant {
@@ -46,8 +48,27 @@ interface CoParticipant {
   batch: string | null;
   avatar_url: string | null;
   aura_color: string | null;
-  user_id: string;
+  user_id: string | null;
   registration_id: string;
+  team_name: string | null;
+  latest_status: 'pending' | 'qualified' | 'disqualified';
+  latest_round_number: number | null;
+  round_statuses: RegistrationRound[];
+}
+
+interface RosterSummary {
+  registration_closed: boolean;
+  total_rounds: number;
+  total_count: number;
+  counts: { registered: number; qualified: number; eliminated: number };
+  page_size: number;
+  loaded_count: number;
+}
+
+interface RosterPayload extends RosterSummary {
+  rounds: EventRound[];
+  my_statuses: RegistrationRound[];
+  participants: CoParticipant[];
 }
 
 const RANK_COLORS: Record<string, { bg: string; text: string; icon: React.ElementType; label: string }> = {
@@ -72,6 +93,10 @@ const ActiveEvents: React.FC = () => {
   const [rounds, setRounds] = useState<Record<string, EventRound[]>>({});
   const [myRoundStatus, setMyRoundStatus] = useState<Record<string, RegistrationRound[]>>({});
   const [coParticipants, setCoParticipants] = useState<Record<string, CoParticipant[]>>({});
+  const [rosterSummaries, setRosterSummaries] = useState<Record<string, RosterSummary>>({});
+  const [loadingMoreRoster, setLoadingMoreRoster] = useState<string | null>(null);
+  const [plannedRoundCounts, setPlannedRoundCounts] = useState<Record<string, number>>({});
+  const [plannedRoundsByEvent, setPlannedRoundsByEvent] = useState<Record<string, EventRound[]>>({});
   const [loadingExpand, setLoadingExpand] = useState<string | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<any | null>(null);
   const [payments, setPayments] = useState<Record<string, any>>({});
@@ -158,6 +183,31 @@ const ActiveEvents: React.FC = () => {
   // Only show approved registrations as "active"
   const approvedRegs = registrations.filter(r => r.status === 'approved' && r.is_active === true);
   const rejectedRegs = registrations.filter(r => r.status === 'rejected');
+  const approvedEventIdsKey = [...new Set(approvedRegs.map(reg => String(reg.event_id || reg.event?.id || '')).filter(Boolean))].join(',');
+
+  useEffect(() => {
+    const eventIds = approvedEventIdsKey.split(',').filter(Boolean);
+    if (!eventIds.length) {
+      setPlannedRoundCounts({});
+      setPlannedRoundsByEvent({});
+      return;
+    }
+    let active = true;
+    void supabase.from('event_rounds').select('id,event_id,round_number,name,is_active,created_at').in('event_id', eventIds).then(({ data, error }) => {
+      if (!active || error) return;
+      const counts: Record<string, number> = {};
+      const eventPlans: Record<string, EventRound[]> = {};
+      (data || []).forEach(round => {
+        const eventKey = String(round.event_id);
+        counts[eventKey] = Math.max(counts[eventKey] || 0, Number(round.round_number) || 0);
+        (eventPlans[eventKey] ||= []).push(round);
+      });
+      Object.values(eventPlans).forEach(plan => plan.sort((left, right) => left.round_number - right.round_number));
+      setPlannedRoundCounts(counts);
+      setPlannedRoundsByEvent(eventPlans);
+    });
+    return () => { active = false; };
+  }, [approvedEventIdsKey]);
 
   const loadEventDetails = useCallback(async (reg: any) => {
     if (!user) return;
@@ -167,71 +217,71 @@ const ActiveEvents: React.FC = () => {
 
     setLoadingExpand(regId);
     try {
-      // 1. Fetch event rounds
-      const { data: roundsData } = await supabase
-        .from('event_rounds')
-        .select('*')
-        .eq('event_id', String(eventId))
-        .order('round_number', { ascending: true });
-
-      // 2. Fetch my qualification statuses for each round
-      const { data: myStatuses } = await supabase
-        .from('registration_rounds')
-        .select('*')
-        .eq('registration_id', regId);
-
-      // 3. Fetch co-participants (other approved registrations for this event)
-      let coQuery = supabase
-        .from('registrations')
-        .select('id, full_name, batch, user_id')
-        .eq('event_id', String(eventId))
-        .eq('status', 'approved')
-        .eq('is_active', true)
-        .neq('id', regId);
-
-      if (reg.is_team_registration && reg.team_name) {
-        coQuery = coQuery.eq('team_name', reg.team_name);
-      }
-
-      const { data: coRegs } = await coQuery.limit(50);
-
-      // 4. Fetch profiles for co-participants who are registered students
-      let coList: CoParticipant[] = [];
-      if (coRegs && coRegs.length > 0) {
-        const userIds = coRegs.map((r: any) => r.user_id).filter(Boolean);
-        let profilesMap: Record<string, any> = {};
-        if (userIds.length > 0) {
-          const { data: profiles } = await supabase
-            .from('public_profiles')
-            .select('id, full_name, batch, avatar_url, aura_color')
-            .in('id', userIds);
-          if (profiles) {
-            profiles.forEach((p: any) => { profilesMap[p.id] = p; });
-          }
-        }
-        coList = coRegs.map((r: any) => {
-          const profile = profilesMap[r.user_id] || {};
-          return {
-            id: r.user_id || r.id,
-            full_name: profile.full_name || r.full_name,
-            batch: profile.batch || r.batch,
-            avatar_url: profile.avatar_url || null,
-            aura_color: profile.aura_color || null,
-            user_id: r.user_id,
-            registration_id: r.id,
-          };
-        });
-      }
-
-      setRounds(prev => ({ ...prev, [regId]: roundsData || [] }));
-      setMyRoundStatus(prev => ({ ...prev, [regId]: myStatuses || [] }));
-      setCoParticipants(prev => ({ ...prev, [regId]: coList }));
+      const { data, error } = await supabase.rpc('get_student_event_round_roster', {
+        p_registration_id: regId,
+        p_offset: 0,
+        p_limit: 50,
+      });
+      if (error) throw error;
+      const page = data as RosterPayload;
+      const roster = (page.participants || []).map(participant => ({
+        ...participant,
+        id: participant.user_id || participant.registration_id,
+      }));
+      setRounds(previous => ({ ...previous, [regId]: page.rounds || [] }));
+      setMyRoundStatus(previous => ({ ...previous, [regId]: page.my_statuses || [] }));
+      setCoParticipants(previous => ({ ...previous, [regId]: roster.filter(participant => participant.registration_id !== regId) }));
+      setRosterSummaries(previous => ({
+        ...previous,
+        [regId]: {
+          registration_closed: page.registration_closed,
+          total_rounds: page.total_rounds,
+          total_count: page.total_count,
+          counts: page.counts,
+          page_size: page.page_size,
+          loaded_count: roster.length,
+        },
+      }));
     } catch (err) {
       console.error('[ActiveEvents] load error:', err);
+      toast.error('Could not load this event’s participant results.');
     } finally {
       setLoadingExpand(null);
     }
   }, [user]);
+
+  const loadMoreEventRoster = async (reg: any) => {
+    const regId = reg.id;
+    const summary = rosterSummaries[regId];
+    if (!summary || summary.loaded_count >= summary.total_count || loadingMoreRoster) return;
+    setLoadingMoreRoster(regId);
+    try {
+      const { data, error } = await supabase.rpc('get_student_event_round_roster', {
+        p_registration_id: regId,
+        p_offset: summary.loaded_count,
+        p_limit: summary.page_size,
+      });
+      if (error) throw error;
+      const page = data as RosterPayload;
+      const roster = (page.participants || []).map(participant => ({
+        ...participant,
+        id: participant.user_id || participant.registration_id,
+      }));
+      setCoParticipants(previous => ({
+        ...previous,
+        [regId]: [...(previous[regId] || []), ...roster.filter(participant => participant.registration_id !== regId)],
+      }));
+      setRosterSummaries(previous => ({
+        ...previous,
+        [regId]: { ...previous[regId], loaded_count: summary.loaded_count + roster.length },
+      }));
+    } catch (err) {
+      console.error('[ActiveEvents] roster page error:', err);
+      toast.error('Could not load more participants.');
+    } finally {
+      setLoadingMoreRoster(null);
+    }
+  };
 
   const toggleExpand = async (reg: any) => {
     const regId = reg.id;
@@ -389,8 +439,10 @@ const ActiveEvents: React.FC = () => {
           {approvedRegs.map((reg, idx) => {
             const isOpen = expandedId === reg.id;
             const isLoading = loadingExpand === reg.id;
-            const eventRounds = rounds[reg.id] || [];
-            
+            const eventIdKey = String(reg.event_id || reg.event?.id || '');
+            const eventRounds = rounds[reg.id] ?? plannedRoundsByEvent[eventIdKey] ?? [];
+            const plannedRoundCount = eventRounds.reduce((max, round) => Math.max(max, round.round_number), plannedRoundCounts[eventIdKey] || 0);
+            const rosterSummary = rosterSummaries[reg.id];
             const rawParticipants = coParticipants[reg.id] || [];
             const participants = [...rawParticipants];
 
@@ -400,28 +452,17 @@ const ActiveEvents: React.FC = () => {
             const eventImage = reg.event?.image_url || reg.event?.image;
 
             const getLatestQualificationText = () => {
-              const myStatuses = myRoundStatus[reg.id] || [];
-              const qualifiedStatuses = myStatuses.filter((s: any) => s.status === 'qualified');
-              if (qualifiedStatuses.length === 0) {
-                const disqualified = myStatuses.find((s: any) => s.status === 'disqualified');
-                if (disqualified) return { text: 'Eliminated', color: 'text-red-400 bg-red-500/10 border-red-500/20' };
-                return null;
+              const latest = (myRoundStatus[reg.id] || [])
+                .filter(status => status.status === 'qualified' || status.status === 'disqualified')
+                .map(status => ({ status, round: eventRounds.find(round => round.id === status.round_id) }))
+                .filter(item => item.round)
+                .sort((left, right) => (left.round?.round_number || 0) - (right.round?.round_number || 0))
+                .pop();
+              if (!latest?.round) return null;
+              if (latest.status.status === 'disqualified') {
+                return { text: `Eliminated · Round ${latest.round.round_number}`, color: 'text-red-300 bg-red-500/10 border-red-500/20' };
               }
-              
-              let maxRoundNum = 0;
-              let roundName = '';
-              qualifiedStatuses.forEach((qs: any) => {
-                const round = eventRounds.find((r: any) => r.id === qs.round_id);
-                if (round && round.round_number > maxRoundNum) {
-                  maxRoundNum = round.round_number;
-                  roundName = round.name;
-                }
-              });
-              
-              if (maxRoundNum > 0) {
-                return { text: `Qualified for Round ${maxRoundNum} (${roundName})`, color: 'text-green-400 bg-green-500/10 border-green-500/20 animate-pulse' };
-              }
-              return null;
+              return { text: `Qualified · Round ${latest.round.round_number}`, color: 'text-green-300 bg-green-500/10 border-green-500/20' };
             };
             const latestQual = getLatestQualificationText();
 
@@ -474,11 +515,18 @@ const ActiveEvents: React.FC = () => {
                             Team: <span className="text-gray-400">{reg.team_name}</span>
                           </span>
                         )}
-                        {eventRounds.length > 0 && (
-                          <span className="text-violet-400 font-black text-[9px] sm:text-[10px] uppercase tracking-widest">
-                            {eventRounds.length} Round{eventRounds.length !== 1 ? 's' : ''}
+                      </div>
+
+                      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="rounded-full border border-violet-400/15 bg-violet-400/[0.05] px-2 py-1 text-[9px] font-bold text-violet-300">
+                          {plannedRoundCount > 0 ? `${plannedRoundCount} round${plannedRoundCount !== 1 ? 's' : ''}` : 'Rounds not planned yet'}
+                        </span>
+                        {eventRounds.slice(0, 3).map(round => (
+                          <span key={round.id} title={`Round ${round.round_number}: ${round.name}`} className="max-w-36 truncate rounded-full border border-white/[0.08] bg-white/[0.025] px-2 py-1 text-[9px] text-gray-400">
+                            {`R${round.round_number} · ${round.name}`}
                           </span>
-                        )}
+                        ))}
+                        {eventRounds.length > 3 && <span className="text-[9px] text-gray-500">+{eventRounds.length - 3} more</span>}
                       </div>
 
                       {latestQual && (
@@ -580,87 +628,128 @@ const ActiveEvents: React.FC = () => {
                             </div>
                           )}
 
-                          {/* ── Co-Participants ── */}
-                          <div>
-                            <p className="text-[10px] font-black text-gray-600 uppercase tracking-widest mb-3 flex items-center gap-2">
-                              <Users className="w-3 h-3" /> Participants ({participants.length + 1})
-                            </p>
+                          {/* ── Event roster and outcomes ── */}
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 flex items-center gap-2">
+                                <Users className="w-3.5 h-3.5" /> Event participants ({rosterSummary?.total_count ?? participants.length + 1})
+                              </p>
+                              {rosterSummary && <span className="text-[10px] text-gray-600">Showing {rosterSummary.loaded_count} of {rosterSummary.total_count}</span>}
+                            </div>
 
-                            {participants.length === 0 ? (
-                              <p className="text-gray-600 text-sm">You are the only confirmed participant so far.</p>
-                            ) : (
-                              <div 
-                                data-lenis-prevent
-                                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-80 overflow-y-auto pr-2 overscroll-contain visible-scrollbar"
-                              >
-                                {/* Self card */}
-                                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-indigo-500/20"
-                                  style={{ background: 'rgba(99,102,241,0.08)' }}>
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-8 h-8 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-[10px] font-black text-indigo-300 flex-shrink-0">
-                                      You
+                            {rosterSummary && (
+                              <>
+                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Participant result totals">
+                                  {[
+                                    { label: rosterSummary.registration_closed ? 'Awaiting' : 'Registered', value: rosterSummary.counts.registered, tone: 'border-white/10 bg-white/[0.03] text-gray-300' },
+                                    { label: 'Qualified', value: rosterSummary.counts.qualified, tone: 'border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300' },
+                                    { label: 'Eliminated', value: rosterSummary.counts.eliminated, tone: 'border-rose-400/20 bg-rose-400/[0.06] text-rose-300' },
+                                    { label: 'Rounds planned', value: rosterSummary.total_rounds, tone: 'border-[#c9a783]/20 bg-[#c9a783]/[0.06] text-[#dfc09f]' },
+                                  ].map(stat => (
+                                    <div key={stat.label} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${stat.tone}`}>
+                                      <span className="text-[10px]">{stat.label}</span>
+                                      <strong className="text-sm">{stat.value}</strong>
                                     </div>
-                                    <div className="min-w-0">
-                                      <p className="text-xs font-black text-white truncate">You</p>
-                                    </div>
-                                  </div>
-                                  {user && (() => {
-                                    const myRInfo = globalRanks[user.id] || { rank: 5, tier: 'PLATINUM', xp: 1200, likes: 8, score: 3200 };
-                                    const isTop5 = myRInfo.rank <= 5;
-                                    return (
-                                      <span className={`text-[9px] font-black px-2 py-0.5 rounded-full shrink-0 border ${
-                                        isTop5 
-                                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.15)]' 
-                                          : 'bg-white/5 border-white/10 text-gray-400'
-                                      }`}>
-                                        #{myRInfo.rank}
-                                      </span>
-                                    );
-                                  })()}
+                                  ))}
                                 </div>
+                                {!rosterSummary.registration_closed && (
+                                  <p className="rounded-xl border border-amber-400/15 bg-amber-400/[0.04] px-3 py-2 text-[11px] text-amber-200/80">
+                                    Round outcomes will appear here after registration closes.
+                                  </p>
+                                )}
+                              </>
+                            )}
 
-                                {participants.map(p => {
-                                  const rInfo = globalRanks[p.user_id] || {
-                                    id: p.user_id, full_name: p.full_name, username: null,
-                                    avatar_url: p.avatar_url, aura_color: p.aura_color, background_url: null,
-                                    batch: p.batch, rank: 0, tier: 'bronze', xp: 0, likes: 0, likes_count: 0,
-                                    score: 0, hype_score: 0,
-                                  };
-                                  const isTop5 = rInfo.rank > 0 && rInfo.rank <= 5;
-                                  return (
-                                    <button
-                                      key={p.registration_id}
-                                      onClick={() => p.user_id ? setSelectedProfile({ ...p, ...rInfo }) : null}
-                                      disabled={!p.user_id}
-                                      className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-white/[0.06] hover:border-indigo-500/30 hover:bg-indigo-500/5 transition-all text-left group"
-                                      style={{ background: 'rgba(255,255,255,0.03)' }}
-                                    >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 bg-white/5 border border-white/10 flex items-center justify-center">
-                                          {p.avatar_url
-                                            ? <img src={p.avatar_url} alt={p.full_name} className="w-full h-full object-cover" />
-                                            : <User className="w-4 h-4 text-gray-600" />
-                                          }
-                                        </div>
+                            <div data-lenis-prevent className="grid max-h-[32rem] grid-cols-1 gap-2 overflow-y-auto pr-1.5 overscroll-contain visible-scrollbar sm:grid-cols-2">
+                              {(() => {
+                                const selfInfo = user ? globalRanks[user.id] : null;
+                                const selfLatest = latestQual;
+                                return (
+                                  <div className="rounded-xl border border-indigo-500/20 px-3 py-3" style={{ background: 'rgba(99,102,241,0.08)' }}>
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="flex min-w-0 items-center gap-2">
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/20 text-[10px] font-black text-indigo-300">You</div>
                                         <div className="min-w-0">
-                                          <p className="text-xs font-black text-white truncate group-hover:text-indigo-300 transition-colors">
-                                            {p.full_name}
-                                          </p>
-                                          {p.batch && <p className="text-[9px] text-gray-500 truncate">{p.batch}</p>}
+                                          <p className="truncate text-xs font-black text-white">{reg.full_name || user?.user_metadata?.full_name || 'You'}</p>
+                                          <p className="text-[9px] text-indigo-300/70">Your entry</p>
+                                          {reg.team_name && <p className="truncate text-[9px] text-gray-500">{reg.team_name}</p>}
                                         </div>
                                       </div>
-
-                                      <span className={`text-[9px] font-black px-2 py-0.5 rounded-full shrink-0 border ${
-                                        isTop5 
-                                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' 
-                                          : 'bg-white/5 border-white/10 text-gray-400'
-                                      }`}>
-                                        {rInfo.rank > 0 ? `#${rInfo.rank}` : 'Not ranked'}
+                                      <span className={`shrink-0 rounded-full border px-2 py-1 text-[9px] font-bold ${selfLatest?.color || 'border-white/10 bg-white/5 text-gray-300'}`}>
+                                        {selfLatest?.text || (rosterSummary?.registration_closed ? 'Awaiting result' : 'Registered')}
                                       </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                                    </div>
+                                    {selfInfo && <p className="mt-2 text-[9px] text-gray-500">Leaderboard #{selfInfo.rank || '—'}</p>}
+                                  </div>
+                                );
+                              })()}
+
+                              {participants.map(participant => {
+                                const rankInfo = (participant.user_id ? globalRanks[participant.user_id] : null) || {
+                                  id: participant.user_id || participant.registration_id,
+                                  full_name: participant.full_name,
+                                  username: null,
+                                  avatar_url: participant.avatar_url,
+                                  aura_color: participant.aura_color,
+                                  background_url: null,
+                                  batch: participant.batch,
+                                  rank: 0,
+                                  tier: 'bronze',
+                                  xp: 0,
+                                  likes: 0,
+                                  likes_count: 0,
+                                  score: 0,
+                                  hype_score: 0,
+                                };
+                                const statusInfo = participant.latest_status === 'qualified'
+                                  ? { label: `Qualified${participant.latest_round_number ? ` · R${participant.latest_round_number}` : ''}`, style: 'border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300' }
+                                  : participant.latest_status === 'disqualified'
+                                    ? { label: `Eliminated${participant.latest_round_number ? ` · R${participant.latest_round_number}` : ''}`, style: 'border-rose-400/20 bg-rose-400/[0.06] text-rose-300' }
+                                    : { label: rosterSummary?.registration_closed ? 'Awaiting result' : 'Registered', style: 'border-white/10 bg-white/[0.03] text-gray-300' };
+                                return (
+                                  <button
+                                    key={participant.registration_id}
+                                    onClick={() => participant.user_id ? setSelectedProfile({ ...participant, ...rankInfo }) : null}
+                                    disabled={!participant.user_id}
+                                    className="rounded-xl border border-white/[0.06] px-3 py-3 text-left transition hover:border-indigo-500/30 hover:bg-indigo-500/5 disabled:cursor-default"
+                                    style={{ background: 'rgba(255,255,255,0.03)' }}
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="flex min-w-0 items-center gap-2">
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-white/5">
+                                          {participant.avatar_url ? <img src={participant.avatar_url} alt="" className="h-full w-full object-cover" /> : <User className="h-4 w-4 text-gray-600" />}
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="truncate text-xs font-bold text-white">{participant.full_name}</p>
+                                          <p className="truncate text-[9px] text-gray-500">{participant.team_name || participant.batch || 'Approved entry'}</p>
+                                        </div>
+                                      </div>
+                                      <span className={`shrink-0 rounded-full border px-2 py-1 text-[9px] font-bold ${statusInfo.style}`}>{statusInfo.label}</span>
+                                    </div>
+                                    {participant.round_statuses.length > 0 && (
+                                      <div className="mt-2 flex flex-wrap gap-1.5">
+                                        {participant.round_statuses.map(roundStatus => {
+                                          const shortStatus = roundStatus.status === 'qualified' ? 'Qualified' : roundStatus.status === 'disqualified' ? 'Eliminated' : 'Pending';
+                                          const tone = roundStatus.status === 'qualified' ? 'border-emerald-400/15 text-emerald-300' : roundStatus.status === 'disqualified' ? 'border-rose-400/15 text-rose-300' : 'border-white/[0.08] text-gray-500';
+                                          return <span key={roundStatus.round_id} title={`${roundStatus.round_name || `Round ${roundStatus.round_number}`}: ${shortStatus}`} className={`rounded-md border px-1.5 py-0.5 text-[8px] ${tone}`}>R{roundStatus.round_number} · {shortStatus}</span>;
+                                        })}
+                                      </div>
+                                    )}
+                                    {rankInfo.rank > 0 && <p className="mt-2 text-[9px] text-gray-500">Leaderboard #{rankInfo.rank}</p>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {rosterSummary && rosterSummary.loaded_count < rosterSummary.total_count && (
+                              <button
+                                onClick={() => void loadMoreEventRoster(reg)}
+                                disabled={loadingMoreRoster === reg.id}
+                                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-semibold text-gray-300 transition hover:bg-white/[0.06] disabled:opacity-50"
+                              >
+                                {loadingMoreRoster === reg.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                {loadingMoreRoster === reg.id ? 'Loading participants…' : `Load more participants (${rosterSummary.loaded_count}/${rosterSummary.total_count})`}
+                              </button>
                             )}
                           </div>
                         </div>

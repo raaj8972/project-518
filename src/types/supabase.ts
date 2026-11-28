@@ -3648,6 +3648,10 @@ export type Database = {
           usage_logs: Json
         }[]
       }
+      get_coordinator_event_iqmg_numbers: {
+        Args: { p_event_id: string }
+        Returns: { iqmg_number: string; registration_id: string }[]
+      }
       get_public_event_winners: {
         Args: never
         Returns: {

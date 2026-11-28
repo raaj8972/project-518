@@ -54,16 +54,20 @@ it('starts with clean portal choices, then account types, and only then the sign
   expect([...container.querySelectorAll('.staff-login-role')]).toHaveLength(5);
   expect([...container.querySelectorAll('.staff-login-role[href]')].map(node => node.getAttribute('href'))).toEqual(['/security-login', '/coordinator', '/cr/login', '/council']);
   expect(mocks.admins).not.toHaveBeenCalled();
-  await click('Admin');
+  await click('Tech Team');
   expect(container.querySelector('#staff-email')).toBeNull();
-  expect([...container.querySelectorAll('.staff-login-role strong')].map(node => node.textContent)).toEqual(['Super Admin','Admin']);
-  await click('Admin');
+  expect([...container.querySelectorAll('.staff-login-role strong')].map(node => node.textContent)).toEqual(['Tech Head','Tech Team']);
+  await click('Tech Team');
   expect(container.querySelector<HTMLInputElement>('#staff-email')?.value).toBe('');
+  expect(container.querySelector('#staff-login-heading')?.textContent).toBe('Tech Team login.');
+  expect(container.querySelector('.staff-login-form-intro')?.textContent).toBe('Continue as Tech Team');
   expect(document.activeElement?.id).toBe('staff-email');
 });
 it('opens the selected identity, focuses its password and clears credentials when resetting identity', async () => {
-  await mount(); await click('Admin'); await click('Super Admin');
+  await mount(); await click('Tech Team'); await click('Tech Head');
   expect(container.querySelector<HTMLInputElement>('#staff-email')?.value).toBe(ownerEmail);
+  expect(container.querySelector('#staff-login-heading')?.textContent).toBe('Tech Head login.');
+  expect(container.querySelector('.staff-login-form-intro')?.textContent).toBe('Continue as Tech Head');
   expect(document.activeElement?.id).toBe('staff-password');
   await input('staff-password', 'fixture-password'); await submit();
   expect(mocks.login).toHaveBeenCalledWith(ownerEmail, 'fixture-password', undefined);
@@ -74,7 +78,7 @@ it('opens the selected identity, focuses its password and clears credentials whe
 });
 it('submits an authenticator code through the same login flow', async () => {
   mocks.login.mockResolvedValueOnce({ success: false, requiresTOTP: true, role: 'admin' }).mockResolvedValueOnce({ success: true });
-  await mount(); await click('Admin'); await click('Admin'); await input('staff-email','admin@example.test'); await input('staff-password', 'fixture-password'); await submit();
+  await mount(); await click('Tech Team'); await click('Tech Team'); await input('staff-email','admin@example.test'); await input('staff-password', 'fixture-password'); await submit();
   expect(container.querySelector('#staff-code')).not.toBeNull();
   expect(document.activeElement?.id).toBe('staff-code');
   await input('staff-code', '123456'); await submit();
@@ -83,7 +87,7 @@ it('submits an authenticator code through the same login flow', async () => {
 });
 it('requires an owner authenticator code without persisting the account password or navigating to a bypass', async () => {
   mocks.login.mockResolvedValue({ success: false, requiresTOTP: true, role: 'owner' });
-  await mount(); await click('Admin'); await click('Super Admin'); await input('staff-password', 'fixture-password'); await submit();
+  await mount(); await click('Tech Team'); await click('Tech Head'); await input('staff-password', 'fixture-password'); await submit();
   expect(container.querySelector('#staff-code')).not.toBeNull();
   expect(mocks.navigate).not.toHaveBeenCalled();
   expect(sessionStorage.getItem('rico_fast_track_creds')).toBeNull();
@@ -98,7 +102,7 @@ it('discards legacy fast-track credentials without using them to sign in', async
 });
 it('supports Google sign-in and renders provider failures', async () => {
   mocks.google.mockRejectedValue(new Error('Provider unavailable'));
-  await mount(); await click('Admin'); await click('Admin'); await click('Continue with Google');
+  await mount(); await click('Tech Team'); await click('Tech Team'); await click('Continue with Google');
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('Google sign-in failed');
   expect(button('Continue with Google').disabled).toBe(false);
   mocks.google.mockResolvedValue({ success: true });
@@ -108,7 +112,7 @@ it('supports Google sign-in and renders provider failures', async () => {
 it('sends recovery through the existing API and reports the result', async () => {
   const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ message: 'Verification code sent.' }) });
   vi.stubGlobal('fetch', fetch);
-  await mount(); await click('Admin'); await click('Admin'); await click('Account recovery');
+  await mount(); await click('Tech Team'); await click('Tech Team'); await click('Account recovery');
   expect(container.querySelector('dialog')?.open).toBe(true);
   await input('staff-recovery-email', 'fixture@example.com');
   await act(async () => container.querySelector('dialog form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
@@ -116,4 +120,4 @@ it('sends recovery through the existing API and reports the result', async () =>
   expect(container.querySelector('dialog [role="status"]')?.textContent).toBe('Verification code sent.');
 });
 
-it('allows going back between steps and clears credentials before choosing another account type',async()=>{await mount();await click('Admin');await click('Super Admin');await input('staff-password','unsent-fixture');await click('Change account type');expect(container.querySelector('#staff-password')).toBeNull();await click('Admin');expect(container.querySelector<HTMLInputElement>('#staff-password')?.value).toBe('');expect(container.querySelector<HTMLInputElement>('#staff-email')?.value).toBe('');await click('Change account type');await click('All access options');expect(container.querySelector('.staff-login-entry-options')).not.toBeNull();expect(mocks.login).not.toHaveBeenCalled();});
+it('allows going back between steps and clears credentials before choosing another account type',async()=>{await mount();await click('Tech Team');await click('Tech Head');await input('staff-password','unsent-fixture');await click('Change account type');expect(container.querySelector('#staff-password')).toBeNull();await click('Tech Team');expect(container.querySelector<HTMLInputElement>('#staff-password')?.value).toBe('');expect(container.querySelector<HTMLInputElement>('#staff-email')?.value).toBe('');await click('Change account type');await click('All access options');expect(container.querySelector('.staff-login-entry-options')).not.toBeNull();expect(mocks.login).not.toHaveBeenCalled();});

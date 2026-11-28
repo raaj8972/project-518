@@ -6,14 +6,20 @@ import { useNavigate } from 'react-router-dom';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../ToastProvider';
 import { dualRead, dualUpdate } from '../../lib/dualDb';
-import { LogOut, Save, MessageCircle, Link as LinkIcon, ExternalLink, Users, Sunrise, Sun, Sunset, Moon, Shield, Search, Download, X, CheckCircle, XCircle, RefreshCw, AlertTriangle, Wifi, SendHorizonal, Mail, Phone, ToggleLeft, ToggleRight, Lock, Unlock, Filter, ChevronDown, Trophy, Loader2, Sparkles, Trash2, UserCheck, Image, IndianRupee, FileText, Clock, CalendarClock } from 'lucide-react';
-import { exportCoordinatorRegistrationsToPDF } from '../../utils/pdfExport';
+import { LogOut, Save, MessageCircle, Link as LinkIcon, ExternalLink, Users, Search, Download, X, CheckCircle, XCircle, RefreshCw, AlertTriangle, Wifi, SendHorizonal, Mail, Phone, ToggleLeft, ToggleRight, Lock, Unlock, Filter, ChevronDown, Trophy, Loader2, Sparkles, Trash2, UserCheck, Image, IndianRupee, Clock, CalendarClock } from 'lucide-react';
+import { exportPdf, type RegistrationColumnKey } from '../../utils/reportExport';
 import { AnnouncementsPanel } from '../shared/AnnouncementsPanel';
 import { useSupportUnread } from '../../hooks/useSupportUnread';
+import { usePdfBranding } from '../../hooks/usePdfBranding';
 import { ChatPanel } from '../shared/ChatPanel';
+import { PrivateMediaImage } from '../PrivateMedia';
 import { sanitizeUrl } from '../../utils/dataUtils';
 import { supabase } from '../../lib/supabase';
+import { cn } from '../../lib/utils';
 import { getEventWhatsAppGroup } from '../../services/eventWhatsAppGroups';
+import { BrandMark } from '../BrandMark';
+import '@fontsource-variable/geist';
+import '../../styles/CoordinatorDashboard.css';
 
 // WhatsApp Logo SVG Component
 const WhatsAppLogo = ({ className = "w-4 h-4" }: { className?: string }) => (
@@ -22,12 +28,58 @@ const WhatsAppLogo = ({ className = "w-4 h-4" }: { className?: string }) => (
   </svg>
 );
 
+const COORDINATOR_PDF_COLUMNS: RegistrationColumnKey[] = [
+  'id', 'full_name', 'participant_type', 'email', 'phone', 'registration_date'
+];
+
+const fetchCoordinatorIqmgNumbers = async (eventId: number | string) => {
+  try {
+    const { data, error } = await supabase.rpc('get_coordinator_event_iqmg_numbers', { p_event_id: String(eventId) });
+    if (error) return { numbers: {} as Record<string, string>, error };
+    const numbers = Object.fromEntries((data || []).map((entry: { registration_id: string; iqmg_number: string }) => [entry.registration_id, entry.iqmg_number]));
+    return { numbers, error: null };
+  } catch (error) {
+    return { numbers: {} as Record<string, string>, error };
+  }
+};
+
+const mapCoordinatorRegistration = (registration: any) => {
+  const metadata = registration.metadata && typeof registration.metadata === 'object' ? registration.metadata : {};
+  const batch = registration.participant_type || registration.batch || metadata.batch || '';
+  return {
+    ...registration,
+    id: registration.id,
+    reg_id: registration.id,
+    event_title: registration.event_title || '',
+    full_name: registration.full_name || '',
+    phone: registration.phone || '',
+    email: registration.email || '',
+    username: registration.username || '',
+    college: registration.college || registration.institution || '',
+    batch,
+    participant_type: batch,
+    photo_url: registration.photo_url || metadata.photo_url || metadata.avatar_url || '',
+    metadata,
+    status: registration.status || 'pending',
+    is_active: registration.is_active ?? false,
+    created_at: registration.created_at || registration.registration_date || '',
+    registration_date: registration.registration_date || registration.created_at || '',
+    is_team_registration: registration.is_team_registration ?? false,
+    team_name: registration.team_name || '',
+    team_id: registration.team_id || null,
+    team_members: registration.team_members || [],
+    total_members: registration.total_members || 0,
+    deleted_at: registration.deleted_at || null
+  };
+};
+
 export const CoordinatorDashboard: React.FC = () => {
   const realtimeReady = React.useRef(false);
   const navigate = useNavigate();
   // We still use useData for events (public) but NOT for registrations (RLS protected)
   const { events, updateEvent } = useData() as any; 
   const { push } = useToast();
+  const pdfBranding = usePdfBranding({ publicAccess: true });
   
   const [session, setSession] = useState<{ eventId: number; eventTitle: string; token?: string } | null>(null);
   const [whatsappLink, setWhatsappLink] = useState('');
@@ -47,10 +99,12 @@ export const CoordinatorDashboard: React.FC = () => {
   
   // Local state for registrations fetched via RPC
   const [rpcRegistrations, setRpcRegistrations] = useState<any[]>([]);
+  const [iqmgNumbers, setIqmgNumbers] = useState<Record<string, string>>({});
+  const [isLoadingIqmg, setIsLoadingIqmg] = useState(true);
+  const [iqmgLoadError, setIqmgLoadError] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [showSplash, setShowSplash] = useState(true);
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [isDashboardReady, setIsDashboardReady] = useState(false);
 
   // New features state
   const [activeTab, setActiveTab] = useState<'approved' | 'pending' | 'payment_pending' | 'rejected' | 'groups'>('approved');
@@ -71,7 +125,7 @@ export const CoordinatorDashboard: React.FC = () => {
   const [activeSection, setActiveSection] = useState<'participants' | 'rounds' | 'chat' | 'announcements' | 'settings'>('participants');
   const [pageSize, setPageSize] = useState(30);
   const [selectedBatch, setSelectedBatch] = useState<string>('all');
-  const unreadChatCount = useSupportUnread('coordinator', !!session?.eventId && !showSplash, session?.eventId?.toString());
+  const unreadChatCount = useSupportUnread('coordinator', !!session?.eventId && isDashboardReady, session?.eventId?.toString());
   const [oldestUnansweredHrs, setOldestUnansweredHrs] = useState<number | null>(null);
   const [showSlaBreachModal, setShowSlaBreachModal] = useState(false);
 
@@ -97,6 +151,16 @@ export const CoordinatorDashboard: React.FC = () => {
 
   // Payment submissions for payment_pending tab
   const [paymentSubmissions, setPaymentSubmissions] = useState<Record<string, any>>({});
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const isRegistrationClosed = registrationOpen === false;
+
+  useEffect(() => {
+    if (!session?.eventId) return;
+    const activeEvent = events.find((event: any) => String(event.id) === String(session.eventId));
+    if (typeof activeEvent?.registration_open === 'boolean') {
+      setRegistrationOpen(activeEvent.registration_open);
+    }
+  }, [events, session?.eventId]);
 
   // Manual & AI Grouping states
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -124,8 +188,9 @@ export const CoordinatorDashboard: React.FC = () => {
     }
 
     if (mounted.current) setIsLoadingData(true);
+    if (mounted.current) setIsLoadingIqmg(true);
     try {
-      const [coordResult, regsResult] = await Promise.all([
+      const [coordResult, regsResult, iqmgResult] = await Promise.all([
         dualRead({
           table: 'event_coordinators',
           eq: ['event_id', sessionData.eventId], forceRefresh: true,
@@ -142,9 +207,14 @@ export const CoordinatorDashboard: React.FC = () => {
           console.error('Regs fetch failed:', err);
           return { data: [], source: 'error' };
         }),
+        fetchCoordinatorIqmgNumbers(sessionData.eventId)
       ]);
 
       if (!mounted.current) return;
+
+      setIqmgNumbers(iqmgResult.numbers);
+      setIqmgLoadError(!!iqmgResult.error);
+      setIsLoadingIqmg(false);
 
       if (coordResult.data) setEventCoordinators(coordResult.data);
 
@@ -154,21 +224,7 @@ export const CoordinatorDashboard: React.FC = () => {
         return false;
       } else {
         // Transform Firestore data to match expected RPC structure
-        const fresh = (regsResult.data || []).map((r: any) => ({
-          reg_id: r.id,
-          full_name: r.full_name,
-          phone: r.phone,
-          email: r.email,
-          username: r.username,
-          college: r.college || r.institution,
-          batch: r.participant_type || r.batch || '',
-          status: r.status,
-          is_active: r.is_active || false,
-          created_at: r.created_at,
-          is_team_registration: r.is_team_registration,
-          team_name: r.team_name,
-          team_id: r.team_id
-        }));
+        const fresh = (regsResult.data || []).map(mapCoordinatorRegistration);
         setRpcRegistrations(fresh);
         setErrorMsg(null);
         // Update cache
@@ -188,6 +244,7 @@ export const CoordinatorDashboard: React.FC = () => {
       return false;
     } finally {
       if (mounted.current) setIsLoadingData(false);
+      if (mounted.current) setIsLoadingIqmg(false);
     }
   }, []);
 
@@ -299,19 +356,7 @@ export const CoordinatorDashboard: React.FC = () => {
           (payload) => {
             if (payload.eventType === 'INSERT') {
               const newReg = payload.new;
-              const mapped = {
-                reg_id: newReg.id,
-                full_name: newReg.full_name,
-                phone: newReg.phone,
-                college: newReg.college,
-                batch: newReg.participant_type || newReg.batch || '',
-                status: newReg.status,
-                is_active: newReg.is_active || false,
-                created_at: newReg.created_at,
-                is_team_registration: newReg.is_team_registration,
-                team_name: newReg.team_name,
-                team_id: newReg.team_id
-              };
+              const mapped = mapCoordinatorRegistration(newReg);
               setRpcRegistrations(prev => {
                 if (prev.some((r: any) => r.reg_id === mapped.reg_id)) return prev;
                 setNewRegsCount(n => n + 1);
@@ -319,7 +364,7 @@ export const CoordinatorDashboard: React.FC = () => {
               });
             } else if (payload.eventType === 'UPDATE') {
               setRpcRegistrations(prev =>
-                prev.map((r: any) => r.reg_id === payload.new.id ? { ...r, status: payload.new.status, is_active: payload.new.is_active } : r)
+                prev.map((r: any) => r.reg_id === payload.new.id ? { ...r, ...mapCoordinatorRegistration(payload.new) } : r)
               );
             } else if (payload.eventType === 'DELETE') {
               setRpcRegistrations(prev =>
@@ -354,13 +399,8 @@ export const CoordinatorDashboard: React.FC = () => {
 
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
     if (!isLoadingData && session) {
-      setShowSplash(false);
+      setIsDashboardReady(true);
     }
   }, [isLoadingData, session]);
 
@@ -368,52 +408,44 @@ export const CoordinatorDashboard: React.FC = () => {
   useEffect(() => {
     if (!session?.eventId) return;
     const interval = setInterval(async () => {
-      if (showSplash || document.hidden || realtimeReady.current) return;
+      if (!isDashboardReady || document.hidden) return;
       try {
-        const { data: regsData } = await supabase
-          .from('registrations')
-          .select('*')
-          .eq('event_id', session.eventId);
-        
-        if (regsData) {
-          const fresh = regsData.map((r: any) => ({
-            reg_id: r.id,
-            full_name: r.full_name,
-            phone: r.phone,
-            email: r.email,
-            username: r.username,
-            college: r.college || r.institution,
-            batch: r.participant_type || r.batch || '',
-            status: r.status,
-            is_active: r.is_active || false,
-            created_at: r.created_at,
-            is_team_registration: r.is_team_registration,
-            team_name: r.team_name,
-            team_id: r.team_id
-          }));
-          setRpcRegistrations(fresh);
+        if (!realtimeReady.current) {
+          const { data: regsData } = await supabase
+            .from('registrations')
+            .select('*')
+            .eq('event_id', session.eventId);
+
+          if (regsData) {
+            const fresh = regsData.map(mapCoordinatorRegistration);
+            setRpcRegistrations(fresh);
+          }
+
+          const { data: payData } = await supabase
+            .from('payment_submissions')
+            .select('registration_id, utr_number, amount, submitted_at, verified_at')
+            .eq('event_id', String(session.eventId));
+          if (payData) {
+            const map: Record<string, any> = {};
+            payData.forEach((s: any) => { map[s.registration_id] = s; });
+            setPaymentSubmissions(map);
+          }
         }
 
-        const { data: payData } = await supabase
-          .from('payment_submissions')
-          .select('registration_id, utr_number, amount, submitted_at, verified_at')
-          .eq('event_id', String(session.eventId));
-        if (payData) {
-          const map: Record<string, any> = {};
-          payData.forEach((s: any) => { map[s.registration_id] = s; });
-          setPaymentSubmissions(map);
-        }
+        const iqmgResult = await fetchCoordinatorIqmgNumbers(session.eventId);
+        setIqmgNumbers(iqmgResult.numbers);
+        setIqmgLoadError(!!iqmgResult.error);
       } catch (err) {
         console.warn('Background poll failed:', err);
       }
     }, 30000);
 
     return () => clearInterval(interval);
-  }, [session?.eventId, showSplash]);
+  }, [session?.eventId, isDashboardReady]);
 
-  // SLA Alert — runs once when dashboard loads (after splash)
+  // SLA alert runs once after the initial dashboard data load.
   useEffect(() => {
-    if (showSplash || !session?.eventId) return;
+    if (!isDashboardReady || !session?.eventId) return;
 
     const checkSLABreach = async () => {
       try {
@@ -497,81 +529,13 @@ export const CoordinatorDashboard: React.FC = () => {
     };
 
     checkSLABreach();
-  }, [showSplash, session?.eventId]);
+  }, [isDashboardReady, session?.eventId]);
 
   useEffect(() => {
     if (activeTab === 'groups' && eventDetails && !eventDetails.special_grouping_enabled) {
       setActiveTab('approved');
     }
   }, [eventDetails, activeTab]);
-
-  const getGreeting = () => {
-    const hour = currentTime.getHours();
-    if (hour < 12) return 'Good Morning';
-    if (hour < 17) return 'Good Afternoon';
-    return 'Good Evening';
-  };
-
-  const welcomeSplash = useMemo(() => {
-    const greeting = getGreeting();
-    const hour = currentTime.getHours();
-    
-    const GreetingIcon = (() => {
-      if (hour >= 5 && hour < 10) return Sunrise;
-      if (hour >= 10 && hour < 16) return Sun;
-      if (hour >= 16 && hour < 19) return Sunset;
-      return Moon;
-    })();
-
-    const themeColor = (() => {
-      if (hour >= 5 && hour < 17) return 'from-indigo-600 via-violet-600 to-cyan-600';
-      return 'from-indigo-900 via-violet-950 to-black';
-    })();
-
-    // Try to use the event poster as a background hint if available
-    const bgStyle = eventDetails?.poster_url 
-      ? { backgroundImage: `url(${eventDetails.poster_url})`, backgroundSize: 'cover', backgroundPosition: 'center', opacity: 0.15 }
-      : {};
-
-    return (
-      <div className={`fixed inset-0 z-[9999] flex items-center justify-center bg-gradient-to-br ${themeColor} transition-all duration-1000 ${!showSplash ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100 scale-100'}`}>
-        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" style={bgStyle}></div>
-        <div className="absolute inset-0 bg-black/30 backdrop-blur-md mix-blend-multiply"></div>
-        <div className="relative text-center px-4">
-          <div className="mb-8 inline-block animate-bounce duration-[2000ms]">
-            <div className="w-24 h-24 sm:w-32 sm:h-32 bg-white/20 backdrop-blur-xl rounded-[2.5rem] flex items-center justify-center shadow-2xl border border-white/30">
-               <GreetingIcon className="w-12 h-12 sm:w-16 sm:h-16 text-white drop-shadow-md" />
-            </div>
-          </div>
-          
-          <div className="space-y-2">
-            <h2 className="text-4xl sm:text-6xl font-black text-white tracking-tighter drop-shadow-lg">
-              {greeting},
-              {eventCoordinators.length > 0 ? (
-                <span className="text-cyan-300"> {eventCoordinators.map(c => c.name.split(' ')[0]).join(' & ')}</span>
-              ) : (
-                <span className="text-white/80"> Coordinator</span>
-              )}
-            </h2>
-            <p className="text-xl sm:text-2xl font-bold text-white/60 tracking-tight">
-              Initializing {session?.eventTitle} Portal
-            </p>
-          </div>
-
-          <div className="mt-12 flex flex-col items-center gap-6">
-            <div className="flex items-center gap-3 px-6 py-3 bg-black/20 backdrop-blur-md rounded-2xl border border-white/10 text-white/90 text-sm font-black tracking-widest uppercase">
-              <Shield className="w-4 h-4 text-cyan-400" />
-              Coordinator Gateway Active
-            </div>
-            
-            <div className="w-48 h-1 bg-white/10 rounded-full overflow-hidden">
-              <div className="h-full bg-white animate-progress-indefinite rounded-full"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }, [showSplash, eventDetails, eventCoordinators, session, currentTime]);
 
   const handleLogout = useCallback(() => {
     sessionStorage.removeItem('coordinator_session');
@@ -1214,6 +1178,7 @@ export const CoordinatorDashboard: React.FC = () => {
       const q = searchQuery.toLowerCase();
       baseList = baseList.filter(reg => 
         (reg.full_name && reg.full_name.toLowerCase().includes(q)) ||
+        (reg.email && reg.email.toLowerCase().includes(q)) ||
         (reg.phone && reg.phone.includes(q)) ||
         (reg.reg_id && reg.reg_id.toLowerCase().includes(q))
       );
@@ -1244,53 +1209,60 @@ export const CoordinatorDashboard: React.FC = () => {
     return filteredRegs.slice(0, pageSize);
   }, [filteredRegs, pageSize]);
 
-  const handleExportPDF = () => {
-    if (registrationOpen === true) {
-      push({ 
-        message: "🔒 Please close registration before exporting the final participant list.", 
-        type: "info" 
+  const handleExportPDF = async () => {
+    if (isExportingPdf) return;
+    if (!isRegistrationClosed) {
+      push({ message: 'PDF download unlocks after event registration is closed.', type: 'info' });
+      return;
+    }
+    if (pdfBranding.loading) {
+      push({ message: 'PDF watermark and stamp are still loading. Please try again in a moment.', type: 'info' });
+      return;
+    }
+    if (isLoadingIqmg) {
+      push({ message: 'Verified IQMG numbers are still loading. Please try again in a moment.', type: 'info' });
+      return;
+    }
+    if (pdfBranding.error) {
+      push({ message: 'Shared PDF branding could not load. Retrying the branding files now; try the export again shortly.', type: 'error' });
+      void pdfBranding.reload();
+      return;
+    }
+    if (!pdfBranding.watermarkDataUrl || !pdfBranding.stampDataUrl) {
+      push({ message: 'The admin PDF watermark or stamp is not configured. Add both in Admin PDF settings before exporting.', type: 'error' });
+      return;
+    }
+    if (!filteredRegs.length) {
+      push({ message: "No data to export", type: "error" });
+      return;
+    }
+    const eventName = (session?.eventTitle || 'event').replace(/[^a-z0-9_-]+/gi, '_');
+    const batchSuffix = selectedBatch === 'all' ? '' : `_${selectedBatch.replace(/[^a-z0-9_-]+/gi, '_')}`;
+    const exportRows = filteredRegs.map((reg: any) => ({
+      ...reg,
+      id: iqmgNumbers[reg.reg_id] || 'Not verified'
+    }));
+    const missingIqmgCount = filteredRegs.filter((reg: any) => !iqmgNumbers[reg.reg_id]).length;
+    setIsExportingPdf(true);
+    try {
+      await exportPdf(exportRows, COORDINATOR_PDF_COLUMNS, {
+        baseFileName: `${eventName}_${activeTab}${batchSuffix}_participants.pdf`,
+        watermarkDataUrl: pdfBranding.watermarkDataUrl,
+        stampDataUrl: pdfBranding.stampDataUrl,
+        headerOverrides: { id: 'IQMG Number', participant_type: 'Batch' }
       });
-      return;
+      if (iqmgLoadError) {
+        push({ message: 'PDF downloaded with the admin watermark and stamp. IQMG lookup is unavailable, so numbers show “Not verified”.', type: 'info' });
+      } else if (missingIqmgCount > 0) {
+        push({ message: `PDF downloaded. ${missingIqmgCount} participant${missingIqmgCount === 1 ? '' : 's'} show “Not verified”.`, type: 'info' });
+      } else {
+        push({ message: 'Participant PDF downloaded with the admin watermark and stamp.', type: 'success' });
+      }
+    } catch (error: any) {
+      push({ message: error?.message || 'PDF export failed. Please try again.', type: 'error' });
+    } finally {
+      setIsExportingPdf(false);
     }
-    if (!filteredRegs.length) {
-      push({ message: "No data to export", type: "error" });
-      return;
-    }
-    const title = `${session?.eventTitle} - ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Participants`;
-    exportCoordinatorRegistrationsToPDF(filteredRegs, {
-      title,
-      filename: `${session?.eventTitle.replace(/\s+/g, '_')}_${activeTab}_participants.pdf`
-    });
-  };
-
-  // CSV Export
-  const handleExportCSV = () => {
-    if (!filteredRegs.length) {
-      push({ message: "No data to export", type: "error" });
-      return;
-    }
-    const headers = ['#', 'Name', 'Phone', 'Email', 'Batch', 'Status', 'Registered On', 'UTR Number'];
-    const rows = filteredRegs.map((reg: any, i: number) => [
-      i + 1,
-      reg.full_name || '',
-      reg.phone || '',
-      reg.email || '',
-      reg.batch || '',
-      reg.status || '',
-      reg.created_at ? new Date(reg.created_at).toLocaleString() : '',
-      paymentSubmissions[reg.reg_id]?.utr_number || ''
-    ]);
-    const csv = [headers, ...rows].map(r => r.map((v: any) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${session?.eventTitle?.replace(/\s+/g, '_') || 'event'}_${activeTab}_${new Date().toISOString().slice(0,10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    push({ message: 'CSV exported!', type: 'success' });
   };
 
   // Reject with reason
@@ -1407,7 +1379,7 @@ export const CoordinatorDashboard: React.FC = () => {
   if (!session) return null;
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col relative text-white selection:bg-purple-500/30">
+    <div className="coordinator-dashboard min-h-screen bg-gray-950 flex flex-col relative text-white selection:bg-amber-500/30">
       {/* Dynamic Event Background */}
       {eventDetails?.motion_poster_url && eventDetails?.prefer_video ? (
         <video autoPlay loop muted playsInline preload="auto"
@@ -1434,8 +1406,6 @@ export const CoordinatorDashboard: React.FC = () => {
             style={{ background: 'radial-gradient(ellipse, rgba(99,102,241,0.08) 0%, transparent 70%)', filter: 'blur(80px)' }} />
         </>
       )}
-
-      {welcomeSplash}
 
       {/* SLA Breach Popup Modal */}
       {showSlaBreachModal && (
@@ -1491,12 +1461,12 @@ export const CoordinatorDashboard: React.FC = () => {
       <div className="relative z-10 flex flex-col lg:flex-row min-h-screen">
 
         {/* ─── DESKTOP SIDEBAR ─── */}
-        <aside className="hidden lg:flex flex-col w-72 xl:w-80 flex-shrink-0 sticky top-0 h-screen border-r border-white/[0.08] bg-black/30 backdrop-blur-2xl overflow-y-auto">
+        <aside className="cd-sidebar hidden lg:flex flex-col w-72 xl:w-80 flex-shrink-0 sticky top-0 h-dvh border-r border-white/[0.08] bg-black/30 backdrop-blur-2xl overflow-y-auto">
           {/* Event identity */}
           <div className="p-6 border-b border-white/[0.08]">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center flex-shrink-0">
-                <Shield className="w-5 h-5 text-indigo-400" />
+              <div className="cd-brand-mark w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0">
+                <BrandMark width={40} height={40} alt={`${BRAND_NAME} logo`} className="cd-brandmark" />
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] font-black uppercase tracking-widest text-violet-400 leading-none">Coordinator Portal</p>
@@ -1558,8 +1528,8 @@ export const CoordinatorDashboard: React.FC = () => {
               { key: 'announcements', label: 'Announcements', icon: Mail },
               { key: 'settings', label: 'Event Settings', icon: LinkIcon },
             ] as const).map(({ key, label, icon: Icon }) => (
-              <button key={key} onClick={() => { setActiveSection(key);  }}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold transition-all text-left border ${activeSection === key ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30' : 'text-gray-400 hover:text-white hover:bg-white/5 border-transparent'}`}>
+              <button key={key} onClick={() => { setActiveSection(key);  }} aria-current={activeSection === key ? 'page' : undefined}
+                className={cn('cd-nav-link w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-left border', activeSection === key ? 'is-active bg-indigo-500/20 text-indigo-300 border-indigo-500/30' : 'text-gray-400 hover:text-white hover:bg-white/5 border-transparent')}>
                 <Icon className="w-4 h-4 flex-shrink-0" />
                 {label}
                 {key === 'participants' && (pendingCount > 0 || paymentPendingCount > 0) && (
@@ -1585,10 +1555,10 @@ export const CoordinatorDashboard: React.FC = () => {
         </aside>
 
         {/* ─── MOBILE HEADER ─── */}
-        <header className="lg:hidden sticky top-0 z-50 bg-black/60 backdrop-blur-2xl border-b border-white/10 px-4 py-3 flex items-center justify-between gap-3">
+        <header className="cd-mobile-header lg:hidden sticky top-0 z-50 bg-black/60 backdrop-blur-2xl border-b border-white/10 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-500/30 flex items-center justify-center flex-shrink-0">
-              <Shield className="w-4 h-4 text-purple-400" />
+            <div className="cd-brand-mark cd-brand-mark--mobile w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0">
+              <BrandMark width={32} height={32} alt={`${BRAND_NAME} logo`} className="cd-brandmark" />
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-black uppercase tracking-widest text-purple-400 leading-none">Coordinator</p>
@@ -1601,15 +1571,31 @@ export const CoordinatorDashboard: React.FC = () => {
                 Reg {registrationOpen ? 'Open' : 'Closed'}
               </span>
             )}
-            <button onClick={handleLogout} className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 hover:bg-indigo-500/20 border border-white/10 transition-all text-gray-400 hover:text-indigo-300">
+            <button onClick={handleLogout} aria-label="Log out of coordinator dashboard" className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 hover:bg-indigo-500/20 border border-white/10 transition-all text-gray-400 hover:text-indigo-300">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </header>
 
         {/* ─── MAIN CONTENT ─── */}
-        <main className="flex-1 min-w-0 overflow-y-auto pb-24 lg:pb-8">
-          <div className="max-w-5xl mx-auto px-4 py-6 lg:px-8 space-y-6">
+        <main className="cd-main flex-1 min-w-0 overflow-y-auto pb-24 lg:pb-8">
+          <div className="cd-content max-w-5xl mx-auto px-4 py-6 lg:px-8 space-y-6">
+
+            <section className="cd-context-bar" aria-label="Event workspace">
+              <div className="cd-context-copy">
+                <p>Coordinator workspace</p>
+                <h2>{session.eventTitle}</h2>
+              </div>
+              <div className="cd-context-meta">
+                <span className="cd-context-label">Event operations</span>
+                {registrationOpen !== null && (
+                  <span className={`cd-registration-state ${registrationOpen ? 'is-open' : 'is-closed'}`}>
+                    <span className="cd-state-dot" aria-hidden="true" />
+                    Registration {registrationOpen ? 'open' : 'closed'}
+                  </span>
+                )}
+              </div>
+            </section>
 
             {/* Alert banners */}
             <div className="space-y-3">
@@ -1646,8 +1632,8 @@ export const CoordinatorDashboard: React.FC = () => {
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-xl font-black text-white tracking-tight">Participant Gateway</h2>
-                    <p className="text-sm text-gray-400 mt-0.5">{rpcRegistrations.length} total registrations</p>
+                    <h2 className="cd-section-title text-xl font-black text-white tracking-tight">Participants</h2>
+                    <p className="cd-section-subtitle text-sm text-gray-400 mt-0.5">{rpcRegistrations.length} registrations</p>
                   </div>
                   <div className="flex gap-2 lg:hidden">
                     <span className="text-xs font-black px-2 py-1 rounded-lg bg-green-500/15 border border-green-500/25 text-green-400">{approvedCount} ✓</span>
@@ -1656,8 +1642,8 @@ export const CoordinatorDashboard: React.FC = () => {
                 </div>
 
                 {/* Filters bar */}
-                <div className="bg-black/40 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-3 space-y-3">
-                  <div className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-1">
+                <div className="cd-filter-panel bg-black/40 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-3 space-y-3">
+                  <div className="cd-filter-tabs flex gap-1.5 overflow-x-auto scrollbar-hide pb-1" role="group" aria-label="Registration status filters">
                     {(['approved', 'pending', 'payment_pending', 'rejected', 'groups'] as const)
                       .filter(tab => tab !== 'groups' || eventDetails?.special_grouping_enabled === true)
                       .map((tab) => {
@@ -1675,9 +1661,9 @@ export const CoordinatorDashboard: React.FC = () => {
                           : 'text-purple-400 bg-purple-500/20 border-purple-500/30';
                         return (
                           <button key={tab} onClick={() => setActiveTab(tab as any)}
-                            className={`relative px-4 py-2 rounded-xl text-sm font-black transition-all whitespace-nowrap capitalize flex items-center gap-2 border ${active ? colorActive : 'text-gray-500 hover:text-gray-300 hover:bg-white/5 border-transparent'}`}>
-                            {tab === 'groups' ? 'Group Manager' : tab === 'payment_pending' ? '💳 Payments' : tab}
-                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${(tab === 'pending' || tab === 'payment_pending') && count > 0 ? 'bg-yellow-400 text-yellow-900 animate-pulse' : 'bg-white/10 text-gray-300'}`}>{count}</span>
+                            className={cn('cd-filter-tab relative px-4 py-2 rounded-xl text-sm font-black transition-all whitespace-nowrap capitalize flex items-center gap-2 border', active ? `is-active ${colorActive}` : 'text-gray-500 hover:text-gray-300 hover:bg-white/5 border-transparent')}>
+                            {tab === 'groups' ? <><span className="cd-filter-label-long">Group Manager</span><span className="cd-filter-label-short">Groups</span></> : tab === 'payment_pending' ? 'Payments' : tab}
+                            <span className={`cd-filter-count px-1.5 py-0.5 rounded-full text-[10px] font-black ${(tab === 'pending' || tab === 'payment_pending') && count > 0 ? 'bg-yellow-400 text-yellow-900 animate-pulse' : 'bg-white/10 text-gray-300'}`}>{count}</span>
                           </button>
                         );
                       })}
@@ -1695,6 +1681,7 @@ export const CoordinatorDashboard: React.FC = () => {
                       <select 
                         value={selectedBatch} 
                         onChange={(e) => setSelectedBatch(e.target.value)}
+                        aria-label="Filter participants by batch"
                         className="w-full pl-9 pr-6 py-2.5 bg-black/50 border border-white/10 rounded-xl text-white appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all text-sm font-bold truncate"
                       >
                         <option value="all">All Batches</option>
@@ -1704,29 +1691,27 @@ export const CoordinatorDashboard: React.FC = () => {
                       </select>
                       <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500 pointer-events-none" />
                     </div>
-                    <div className="flex gap-2">
+                    <div className="cd-toolbar-actions flex gap-2">
                       <button 
                         onClick={handleExportPDF} 
+                        disabled={!isRegistrationClosed || isExportingPdf || pdfBranding.loading || isLoadingIqmg}
+                        aria-label={isRegistrationClosed ? 'Download participant PDF with admin watermark and stamp' : 'PDF download is locked until event registration closes'}
+                        aria-describedby={!isRegistrationClosed ? 'coordinator-pdf-lock-note' : undefined}
+                        title={!isRegistrationClosed ? 'PDF download unlocks after event registration is closed' : pdfBranding.error ? 'Retry shared PDF branding before exporting' : 'Download the admin-branded participant PDF'}
                         className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all font-bold text-sm flex-shrink-0 border ${
-                          registrationOpen ? 'bg-white/5 border-white/10 text-gray-500 opacity-60 cursor-not-allowed' : 'bg-white/5 border-white/10 text-white hover:bg-white/10 hover:border-white/20'
+                          !isRegistrationClosed ? 'bg-amber-400/10 border-amber-300/50 text-amber-100 cursor-not-allowed' : isExportingPdf || pdfBranding.loading || isLoadingIqmg ? 'bg-white/5 border-white/10 text-gray-500 opacity-60 cursor-not-allowed' : 'bg-white/5 border-white/10 text-white hover:bg-white/10 hover:border-white/20'
                         }`}
                       >
-                        {registrationOpen ? <Lock className="w-4 h-4 text-gray-500" /> : <Download className="w-4 h-4 text-cyan-400" />}
-                        <span className="hidden sm:inline">{registrationOpen ? 'Close Reg to Export' : 'Export PDF'}</span>
-                        <span className="sm:hidden">{registrationOpen ? 'Locked' : 'PDF'}</span>
-                      </button>
-                      <button
-                        onClick={handleExportCSV}
-                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all font-bold text-sm flex-shrink-0 border bg-white/5 border-white/10 text-white hover:bg-white/10 hover:border-white/20"
-                      >
-                        <FileText className="w-4 h-4 text-emerald-400" />
-                        <span className="hidden sm:inline">CSV</span>
+                        {isExportingPdf || pdfBranding.loading || isLoadingIqmg ? <Loader2 className="w-4 h-4 animate-spin text-cyan-400" /> : !isRegistrationClosed ? <Lock className="w-4 h-4 text-amber-100" /> : <Download className="w-4 h-4 text-cyan-400" />}
+                        <span className="hidden sm:inline">{isExportingPdf ? 'Preparing PDF…' : pdfBranding.loading ? 'Loading PDF assets…' : isLoadingIqmg ? 'Loading IQMG…' : isRegistrationClosed ? 'Export PDF' : 'PDF Locked'}</span>
+                        <span className="sm:hidden">{isExportingPdf || pdfBranding.loading || isLoadingIqmg ? 'Wait' : isRegistrationClosed ? 'PDF' : 'Locked'}</span>
                       </button>
                       <button
                         onClick={handleManualRefresh}
                         disabled={isManualRefreshing}
                         title="Refresh Data"
-                        className="flex items-center justify-center p-2.5 rounded-xl border bg-white/5 border-white/10 text-white hover:bg-white/10 hover:border-white/20 transition-all disabled:opacity-50 shrink-0"
+                        aria-label="Refresh participant data"
+                        className="cd-toolbar-icon-button flex items-center justify-center p-2.5 rounded-xl border bg-white/5 border-white/10 text-white hover:bg-white/10 hover:border-white/20 transition-all disabled:opacity-50 shrink-0"
                       >
                         <RefreshCw className={`w-4 h-4 text-indigo-400 ${isManualRefreshing ? 'animate-spin' : ''}`} />
                       </button>
@@ -1738,6 +1723,12 @@ export const CoordinatorDashboard: React.FC = () => {
                       )}
                     </div>
                   </div>
+                  {!isRegistrationClosed && (
+                    <div id="coordinator-pdf-lock-note" className="cd-pdf-lock-note" role="status">
+                      <Lock className="w-4 h-4 flex-shrink-0" />
+                      <span>PDF locked. You can download it after event registration is closed.</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Bulk Approve button — only shown on pending/payment_pending tab with results */}
@@ -1782,14 +1773,15 @@ export const CoordinatorDashboard: React.FC = () => {
                 ) : (
                   <>
                     {/* Mobile cards */}
-                    <div className="block md:hidden space-y-2">
+                    <div className="cd-mobile-registration-list block md:hidden space-y-2">
                       {displayedRegs.map((reg: any, index: number) => (
                         <div key={reg.reg_id}
-                          className={`bg-black/50 backdrop-blur-xl rounded-2xl border transition-all cursor-pointer hover:border-indigo-500/30 ${activeTab === 'pending' ? 'border-amber-500/25' : 'border-white/[0.08]'}`}
+                          className={`cd-mobile-registration-card bg-black/50 backdrop-blur-xl rounded-2xl border transition-all cursor-pointer hover:border-indigo-500/30 ${activeTab === 'pending' ? 'border-amber-500/25' : 'border-white/[0.08]'}`}
                           onClick={() => setSelectedReg(reg)}>
                           <div className="p-4 flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/25 flex items-center justify-center flex-shrink-0 text-sm font-black text-indigo-300">
-                              {reg.full_name?.charAt(0) || '#'}
+                            <div className="cd-participant-avatar relative overflow-hidden w-14 h-14 rounded-xl bg-indigo-500/20 border border-indigo-500/25 flex items-center justify-center flex-shrink-0 text-sm font-black text-indigo-300">
+                              <span aria-hidden="true">{reg.full_name?.charAt(0) || '#'}</span>
+                              {reg.photo_url && <PrivateMediaImage src={reg.photo_url} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 w-full h-full object-cover rounded-xl" />}
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-0.5">
@@ -1855,10 +1847,10 @@ export const CoordinatorDashboard: React.FC = () => {
                           );
                         })()}
                           {activeTab === 'approved' && (
-                            <div className="px-4 pb-4 border-t border-white/[0.04]">
+                            <div className="flex justify-end px-4 pb-4 border-t border-white/[0.04]">
                               <button disabled={isUpdatingStatus === reg.reg_id} onClick={(e) => { e.stopPropagation(); handleUpdateStatus(reg.reg_id, 'rejected'); }}
-                                className="w-full flex items-center justify-center gap-1.5 bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 border border-rose-500/25 py-2 rounded-xl text-xs font-black transition-all disabled:opacity-50 mt-3">
-                                <XCircle className="w-3.5 h-3.5" /> Kick Out
+                                className="inline-flex min-w-[116px] items-center justify-center gap-1.5 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 px-3 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-50 mt-3">
+                                <XCircle className="w-3.5 h-3.5" /> Remove
                               </button>
                             </div>
                           )}
@@ -1891,8 +1883,9 @@ export const CoordinatorDashboard: React.FC = () => {
                               <td className="px-5 py-4 text-sm text-gray-500 font-black">{index + 1}</td>
                               <td className="px-5 py-4">
                                 <div className="flex items-center gap-3">
-                                  <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center text-sm font-black text-indigo-300 flex-shrink-0">
-                                    {reg.full_name?.charAt(0)}
+                                  <div className="cd-participant-avatar relative overflow-hidden w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center text-sm font-black text-indigo-300 flex-shrink-0">
+                                    <span aria-hidden="true">{reg.full_name?.charAt(0) || '#'}</span>
+                                    {reg.photo_url && <PrivateMediaImage src={reg.photo_url} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 w-full h-full object-cover rounded-xl" />}
                                   </div>
                                   <div>
                                     <div className="font-black text-white group-hover:text-cyan-300 transition-colors text-sm">{reg.full_name}</div>
@@ -1947,7 +1940,7 @@ export const CoordinatorDashboard: React.FC = () => {
                                   )}
                                   {activeTab === 'approved' && (
                                     <button disabled={isUpdatingStatus === reg.reg_id} onClick={() => handleUpdateStatus(reg.reg_id, 'rejected')}
-                                      className="px-3 py-1.5 bg-rose-500/15 text-rose-400 border border-rose-500/25 hover:bg-rose-500/25 rounded-xl text-xs font-black transition-all disabled:opacity-50">Kick Out</button>
+                                      className="px-3 py-1.5 bg-rose-500/15 text-rose-400 border border-rose-500/25 hover:bg-rose-500/25 rounded-xl text-xs font-black transition-all disabled:opacity-50">Remove</button>
                                   )}
                                   {activeTab === 'rejected' && (
                                     <button disabled={isUpdatingStatus === reg.reg_id} onClick={() => handleUpdateStatus(reg.reg_id, 'approved')}
@@ -1978,34 +1971,31 @@ export const CoordinatorDashboard: React.FC = () => {
 
             {/* ══ EVENT ROUNDS ══ */}
             {activeSection === 'rounds' && (
-              <EventRoundsSection session={session} approvedRegs={rpcRegistrations.filter((r: any) => r.status?.toLowerCase() === 'approved')} push={push} />
+              <EventRoundsSection session={session} approvedRegs={rpcRegistrations.filter((r: any) => r.status?.toLowerCase() === 'approved')} registrationOpen={registrationOpen} push={push} />
             )}
 
             {/* ══ CHAT ══ */}
             {activeSection === 'chat' && (
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h2 className="text-xl font-black text-white tracking-tight">Student Inbox</h2>
-                    <p className="text-sm text-gray-400 mt-0.5">Chat with students registered in your event</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {oldestUnansweredHrs !== null && oldestUnansweredHrs >= 5 && (
-                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-black animate-pulse">
-                        ⏰ SLA BREACH — oldest unanswered: {Math.round(oldestUnansweredHrs)}h
-                      </div>
-                    )}
-                    {oldestUnansweredHrs !== null && oldestUnansweredHrs >= 3 && oldestUnansweredHrs < 5 && (
-                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 text-xs font-black">
-                        ⚠️ Reply soon — {Math.round(5 - oldestUnansweredHrs)}h left
-                      </div>
-                    )}
-                    <div className="px-3 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-black uppercase tracking-wider">
-                      ⏱ Reply within 5 hrs
+              <div className="cd-chat-page">
+                <header className="cd-chat-heading">
+                  <div className="cd-chat-heading-copy">
+                    <span className="cd-chat-heading-icon" aria-hidden="true"><MessageCircle size={19} /></span>
+                    <div>
+                      <p className="cd-chat-eyebrow">EVENT SUPPORT</p>
+                      <h2 className="cd-section-title">Student inbox</h2>
+                      <p className="cd-chat-description">Messages from students registered for this event.</p>
                     </div>
                   </div>
-                </div>
-                <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/[0.08] overflow-hidden h-[600px]">
+                  <div className={`cd-chat-sla ${oldestUnansweredHrs !== null && oldestUnansweredHrs >= 5 ? 'is-overdue' : oldestUnansweredHrs !== null && oldestUnansweredHrs >= 3 ? 'is-due-soon' : ''}`} role="status">
+                    <Clock size={14} aria-hidden="true" />
+                    <span>{oldestUnansweredHrs !== null && oldestUnansweredHrs >= 5
+                      ? `Reply overdue · ${Math.round(oldestUnansweredHrs)}h`
+                      : oldestUnansweredHrs !== null && oldestUnansweredHrs >= 3
+                        ? `Reply in ${Math.max(1, Math.ceil(5 - oldestUnansweredHrs))}h`
+                        : '5-hour reply goal'}</span>
+                  </div>
+                </header>
+                <div className="cd-chat-panel">
                   <ChatPanel mode="coordinator" themeAccent="indigo" eventId={session?.eventId?.toString()} />
                 </div>
               </div>
@@ -2224,16 +2214,17 @@ export const CoordinatorDashboard: React.FC = () => {
       </div>
 
       {/* ─── MOBILE BOTTOM NAV ─── */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-black/80 backdrop-blur-2xl border-t border-white/10 flex items-stretch">
+      <nav className="cd-mobile-bottom-nav lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-black/80 backdrop-blur-2xl border-t border-white/10 flex items-stretch" aria-label="Coordinator sections">
         {([
           { key: 'participants', label: 'People', icon: Users },
+          { key: 'rounds', label: 'Rounds', icon: Trophy },
           { key: 'chat', label: 'Chat', icon: MessageCircle },
           { key: 'announcements', label: 'Announce', icon: Mail },
           { key: 'settings', label: 'Settings', icon: LinkIcon },
         ] as const).map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setActiveSection(key)}
-            className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 text-[10px] font-black uppercase tracking-wider transition-all relative ${activeSection === key ? 'text-indigo-400' : 'text-gray-600 hover:text-gray-400'}`}>
-            {activeSection === key && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-indigo-500" />}
+          <button key={key} onClick={() => setActiveSection(key)} aria-current={activeSection === key ? 'page' : undefined}
+            className={cn('cd-mobile-nav-item flex-1 flex flex-col items-center justify-center py-3 gap-1 text-[10px] font-black uppercase tracking-wider relative', activeSection === key ? 'is-active text-indigo-400' : 'text-gray-600 hover:text-gray-400')}>
+            {activeSection === key && <span className="cd-mobile-nav-indicator absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-indigo-500" />}
             <Icon className="w-5 h-5" />
             {label}
             {key === 'participants' && pendingCount > 0 && (
@@ -2299,8 +2290,9 @@ export const CoordinatorDashboard: React.FC = () => {
           <div className="bg-gray-950/95 backdrop-blur-xl border border-white/10 sm:rounded-2xl shadow-2xl w-full sm:max-w-2xl max-h-[95svh] sm:max-h-[90vh] overflow-hidden flex flex-col rounded-t-2xl">
             <div className="px-5 py-4 border-b border-white/10 flex justify-between items-center bg-white/5">
               <div className="flex items-center gap-3 flex-1 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/25 flex items-center justify-center text-sm font-black text-indigo-300 flex-shrink-0">
-                  {selectedReg.full_name?.charAt(0)}
+                <div className="cd-participant-avatar relative overflow-hidden w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/25 flex items-center justify-center text-sm font-black text-indigo-300 flex-shrink-0">
+                  <span aria-hidden="true">{selectedReg.full_name?.charAt(0) || '#'}</span>
+                  {selectedReg.photo_url && <PrivateMediaImage src={selectedReg.photo_url} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 w-full h-full object-cover rounded-xl" />}
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-base font-black text-white truncate">{selectedReg.full_name}</h2>

@@ -141,6 +141,7 @@ export interface PdfExportOptions {
   photoThumbSize?: number; // px size of photo thumb inside cell
   watermarkDataUrl?: string | null; // optional watermark image data URL
   stampDataUrl?: string | null; // optional stamp image data URL
+  headerOverrides?: Partial<Record<RegistrationColumnKey, string>>;
 }
 
 export const exportPdf = async (rows: Registration[], columns: RegistrationColumnKey[], opts: PdfExportOptions = {}) => {
@@ -194,6 +195,10 @@ export const exportPdf = async (rows: Registration[], columns: RegistrationColum
       }
     });
   }
+  selectedDefs.forEach((definition, index) => {
+    const override = opts.headerOverrides?.[definition.key];
+    if (override) printableHeaders[index] = override;
+  });
   // If Team Members column is present, render each member as Name on one line and Phone below
   if (teamMembersColIndex >= 0) {
     const fmtStack = (r: Registration) => {

@@ -178,23 +178,23 @@ export const Login: React.FC = () => {
           <div className="staff-login-card">
             <header className="staff-login-header">
               <p className="staff-login-portal-kicker"><span />{BRAND_NAME} · Management suite</p>
-              <h1 id="staff-login-heading">{requiresTOTP ? 'One last step.' : step === 'portals' ? 'Welcome back.' : step === 'admin-role' ? 'Admin access.' : selectedRole === 'owner' ? 'Super Admin login.' : 'Admin login.'}</h1>
-              <p className="staff-login-heading-intro">{requiresTOTP ? 'Confirm your identity to access your workspace.' : step === 'portals' ? 'Your festival. Your team. Your workspace.' : step === 'admin-role' ? 'Choose the type of admin account you use.' : 'Enter your email and password to continue.'}</p>
+              <h1 id="staff-login-heading">{requiresTOTP ? 'One last step.' : step === 'portals' ? 'Welcome back.' : step === 'admin-role' ? 'Tech Team access.' : selectedRole === 'owner' ? 'Tech Head login.' : 'Tech Team login.'}</h1>
+              <p className="staff-login-heading-intro">{requiresTOTP ? 'Confirm your identity to access your workspace.' : step === 'portals' ? 'Your festival. Your team. Your workspace.' : step === 'admin-role' ? 'Choose the type of account you use.' : 'Enter your email and password to continue.'}</p>
               {isMasterActive && <span className="staff-login-master"><Shield size={13} /> Master access</span>}
             </header>
             {step === 'portals' && <>
               <div className="staff-login-role-heading"><h2><Users size={17} />Choose your access</h2><span><Shield size={12} />Role-based access</span></div>
               <div className="staff-login-role-list is-expanded staff-login-entry-options" aria-label="Staff portals">
-                <button type="button" className="staff-login-role staff-login-admin-entry" onClick={() => {setError('');setStep('admin-role');}}><Zap size={26} strokeWidth={1.4}/><strong>Admin</strong><span>Super Admin & team accounts</span><ArrowUpRight size={18}/></button>
+                <button type="button" className="staff-login-role staff-login-admin-entry" onClick={() => {setError('');setStep('admin-role');}}><Zap size={26} strokeWidth={1.4}/><strong>Tech Team</strong><span>Tech Head &amp; team accounts</span><ArrowUpRight size={18}/></button>
                 {roles.map(({label,description,icon:Icon,to})=><Link className="staff-login-role" to={to} key={to}><Icon size={26} strokeWidth={1.4}/><strong>{label}</strong><span>{description}</span></Link>)}
               </div>
               <p className="staff-login-step-help">Select a portal to continue to sign in.</p>
             </>}
             {step === 'admin-role' && <>
               <button type="button" className="staff-login-step-back" onClick={() => {resetIdentity();setStep('portals');}}><ArrowLeft size={15}/>All access options</button>
-              <div className="staff-login-role-list is-expanded staff-login-admin-types" aria-label="Admin account types">
-                <button type="button" className="staff-login-role" onClick={() => openForm(owner.email)}><Crown size={26} strokeWidth={1.4}/><strong>Super Admin</strong><span>Owner access</span></button>
-                <button type="button" className="staff-login-role" onClick={() => openForm()}><Zap size={26} strokeWidth={1.4}/><strong>Admin</strong><span>Assigned management pages</span></button>
+              <div className="staff-login-role-list is-expanded staff-login-admin-types" aria-label="Tech Team account types">
+                <button type="button" className="staff-login-role" onClick={() => openForm(owner.email)}><Crown size={26} strokeWidth={1.4}/><strong>Tech Head</strong><span>Owner access</span></button>
+                <button type="button" className="staff-login-role" onClick={() => openForm()}><Zap size={26} strokeWidth={1.4}/><strong>Tech Team</strong><span>Assigned management pages</span></button>
               </div>
               <p className="staff-login-step-help">Your account permissions are verified when you sign in.</p>
             </>}
@@ -203,7 +203,7 @@ export const Login: React.FC = () => {
             <div className="staff-login-form-content">
               {(error || lastAuthError) && <div className="staff-login-message" role="alert"><AlertCircle size={17} /><span>{error || lastAuthError}</span></div>}
               <form onSubmit={event => { event.preventDefault(); void authenticate(email, password, totpCode); }} className="staff-login-form">
-                <p className="staff-login-form-intro">{requiresTOTP ? 'Enter the 6-digit code from your authenticator app.' : `Continue as ${selectedRole === 'owner' ? 'Super Admin' : 'Admin'}`}</p>
+                <p className="staff-login-form-intro">{requiresTOTP ? 'Enter the 6-digit code from your authenticator app.' : `Continue as ${selectedRole === 'owner' ? 'Tech Head' : 'Tech Team'}`}</p>
                 <div className="staff-login-field">
                   <label htmlFor="staff-email">Email address</label>
                   <input id="staff-email" ref={emailRef} type="email" name="username" autoComplete="username" list="staff-identities" value={email} onChange={event => { setEmail(event.target.value); setSelectedRole(isMasterOwner(event.target.value) ? 'owner' : 'admin'); }} required disabled={isLoading || requiresTOTP} />

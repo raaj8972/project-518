@@ -37,6 +37,7 @@ export function ChatPanel({ mode, eventId }: ChatPanelProps) {
   const actionLock = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   const activeConvo = conversations.find(conversation => conversation.id === activeId);
+  const filteredConversations = conversations.filter(row => `${row.label} ${row.subtitle}`.toLowerCase().includes(search.toLowerCase()));
   const loadList = useCallback(async () => {
     const request = ++listRequest.current;
     const rows = await listSupportConversations(mode, eventId);
@@ -130,7 +131,7 @@ export function ChatPanel({ mode, eventId }: ChatPanelProps) {
     const id = activeId;
     void perform(async () => { const rows = await loadSupportMessages(id, messages[0]); if (active.current === id) { setMessages(previous => [...rows, ...previous]); setOlderAvailable(rows.length === 100); } });
   };
-  return <div className={`support-chat${showThread ? ' support-show-thread' : ''}`}>
+  return <div className={`support-chat${showThread ? ' support-show-thread' : ''}`} data-mode={mode}>
     {error && <div className="support-error" role="alert">
       <span>
         {error}
@@ -150,8 +151,8 @@ export function ChatPanel({ mode, eventId }: ChatPanelProps) {
           <MagnifyingGlassIcon />
           <input aria-label="Search support conversations" placeholder="Search conversations" value={search} onChange={event => setSearch(event.target.value)} />
         </label>
-        <div className="support-contact-list">
-          {loading ? <p className="support-muted" role="status">Loading support…</p> : conversations.filter(row => `${row.label} ${row.subtitle}`.toLowerCase().includes(search.toLowerCase())).map(row => <button key={row.id} aria-current={row.id === activeId ? 'true' : undefined} onClick={() => { setActiveId(row.id); setShowThread(true); }}>
+        <div className={`support-contact-list${!loading && filteredConversations.length === 0 ? ' is-empty' : ''}`}>
+          {loading ? <p className="support-muted" role="status">Loading support…</p> : filteredConversations.map(row => <button key={row.id} aria-current={row.id === activeId ? 'true' : undefined} onClick={() => { setActiveId(row.id); setShowThread(true); }}>
             <span className="support-contact-avatar">
               <ChatBubbleIcon />
             </span>
@@ -169,7 +170,11 @@ export function ChatPanel({ mode, eventId }: ChatPanelProps) {
             {Number(row.unread_count) > 0 && <b className="support-count">
               {row.unread_count}
             </b>}
-          </button>)}{!loading && !conversations.length && <p className="support-muted">No student requests yet. New conversations will appear here automatically.</p>}
+          </button>)}{!loading && !filteredConversations.length && <div className="support-list-empty" role="status">
+            <span className="support-list-empty-icon"><ChatBubbleIcon /></span>
+            <strong>{search.trim() ? 'No conversations found' : 'No student requests yet'}</strong>
+            <p>{search.trim() ? 'Try a different name or search term.' : 'New messages from students registered for this event will appear here.'}</p>
+          </div>}
         </div>
       </aside>
       <section className="support-thread" aria-label="Conversation messages">

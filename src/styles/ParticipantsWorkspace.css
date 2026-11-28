@@ -124,8 +124,6 @@ body .participants-workspace .participants-empty h3 { font-size:15px!important; 
 .participants-extra > summary { display:flex; align-items:center; gap:8px; color:#637458; font-size:11px; cursor:pointer; list-style:none; }
 .participants-extra > summary > svg:last-child { margin-left:auto; width:14px; }
 .participants-extra[open] > summary { margin-bottom:18px; }
-.participants-workspace > .participation-verification { margin:0; padding:15px 18px; background:#fff!important; border:1px solid #e1e7d9!important; border-radius:9px; color:#627357; font-size:11px; }
-.participants-workspace > .participation-verification summary { background:none!important; color:#627357!important; padding:0!important; font-size:11px!important; font-weight:500!important; }
 .participants-workspace .participants-detail { background:#fafbf7; }
 body .participants-workspace .participants-detail > td { padding:25px!important; white-space:normal; }
 body .participants-workspace .participants-detail :is(h4,h5) { color:#3c5435; font-size:12px; text-transform:none; }
