@@ -30,7 +30,8 @@ import { CartDrawer } from '../components/CartDrawer';
 
 
 // Utils
-import { getCoordinators, canRegisterNow } from '../utils/eventUtils';
+import { getCoordinators, canRegisterNow, getEventLimitStatus, type EventRegistrationSlots } from '../utils/eventUtils';
+import { fetchPublicEventRegistrationSlots } from '../services/eventRegistrationSlots';
 
 // Styles
 import '../styles/EventArena.css';
@@ -49,7 +50,7 @@ export const Events: React.FC = () => {
     loading
   } = useData() as any;
   const { user: firebaseUser, isAuthenticated: isFirebaseAuthenticated } = useAuth();
-  const { isAuthenticated: isSupabaseAuthenticated, isProfileComplete, isApproved } = useStudentAuth();
+  const { isAuthenticated: isSupabaseAuthenticated, isProfileComplete, isApproved, profile: studentProfile } = useStudentAuth();
   
   const isAnyAuthenticated = isFirebaseAuthenticated || isSupabaseAuthenticated;
   const { push } = useToast();
@@ -82,6 +83,16 @@ export const Events: React.FC = () => {
   const [rulesModalFor, setRulesModalFor] = useState<number | null>(null);
   const [authModalEventId, setAuthModalEventId] = useState<number | null>(null);
   const [userRegistrations, setUserRegistrations] = useState<Array<{ event_id: string; status: string }>>([]);
+  const [eventSlots, setEventSlots] = useState<Record<string, EventRegistrationSlots>>({});
+
+  const refreshEventSlots = useCallback(async () => {
+    const slots = await fetchPublicEventRegistrationSlots();
+    setEventSlots(slots);
+  }, []);
+
+  useEffect(() => {
+    void refreshEventSlots();
+  }, [refreshEventSlots, events]);
   useEffect(() => {
     if (!focusedEventId || focusedOnce.current === focusedEventId) return;
     const event = events.find((e: { id: string | number }) => String(e.id) === focusedEventId);
@@ -270,6 +281,11 @@ export const Events: React.FC = () => {
       push({ type: 'error', message: 'Registration is currently closed for this event.' });
       return;
     }
+    const limitStatus = getEventLimitStatus(event, eventSlots[String(eventId)], studentProfile?.batch);
+    if (limitStatus.isFullForViewer) {
+      push({ type: 'error', message: limitStatus.fullReason || 'Registration is full for this event.' });
+      return;
+    }
     if (!isSupabaseAuthenticated) {
       setAuthModalEventId(eventId);
       return;
@@ -337,6 +353,8 @@ export const Events: React.FC = () => {
                 isInCart={isInCart(String(event.id))}
                 isRegistered={userRegistrations.some(r => r.event_id === String(event.id) && r.status !== 'payment_pending')}
                 isPaymentPending={userRegistrations.some(r => r.event_id === String(event.id) && r.status === 'payment_pending')}
+                slots={eventSlots[String(event.id)]}
+                studentBatch={studentProfile?.batch}
               />
             ))}
           </div>
@@ -373,8 +391,8 @@ export const Events: React.FC = () => {
           isLiked={false}
         />
       )}
-      {registrationEventId !== null && <RegistrationModal isOpen onClose={() => { setRegistrationEventId(null); void fetchUserRegistrations(); }} eventId={registrationEventId} eventTitle={events.find((event: any) => event.id === registrationEventId)?.title || 'Event'} />}
-      <CartDrawer onRegisterSuccess={fetchUserRegistrations} />
+      {registrationEventId !== null && <RegistrationModal isOpen onClose={() => { setRegistrationEventId(null); void fetchUserRegistrations(); void refreshEventSlots(); }} eventId={registrationEventId} eventTitle={events.find((event: any) => event.id === registrationEventId)?.title || 'Event'} />}
+      <CartDrawer onRegisterSuccess={() => { void fetchUserRegistrations(); void refreshEventSlots(); }} />
     </div>
   );
 };

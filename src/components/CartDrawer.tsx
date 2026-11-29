@@ -1,4 +1,5 @@
-import { canRegisterNow } from '../utils/eventUtils';
+import { canRegisterNow, findBatchEntry, getEventLimitStatus } from '../utils/eventUtils';
+import { fetchEventRegistrationSlots } from '../services/eventRegistrationSlots';
 import { useScheduleClashCheck } from '../hooks/useScheduleClashCheck';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -170,7 +171,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
     try {
       // Always read current pricing, availability and limits, including old persisted carts.
       const { data: events, error } = await supabase.from('events')
-        .select('id, title, date, time, venue, payment_enabled, payment_amount, coordinator_upi_id, coordinator_upi_name, registration_default_mode, team_min_members, team_max_members, registration_open, registration_mode_locked, visible, registration_timer_enabled, registration_opens_at, registration_closes_at')
+        .select('id, title, date, time, venue, payment_enabled, payment_amount, coordinator_upi_id, coordinator_upi_name, registration_default_mode, team_min_members, team_max_members, registration_open, registration_mode_locked, visible, registration_timer_enabled, registration_opens_at, registration_closes_at, max_participants, current_registrations, registration_participant_quotas, registration_participant_types')
         .in('id', cartItems.map(e => e.id));
       if (error) throw error;
       const overrides: Record<string, any> = {};
@@ -192,6 +193,52 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
         if (issue) { setCheckoutStep('cart'); throw new Error(issue); }
       }
       if (!await clashCheck.check(checkoutItems)) return;
+      // Check total & batch-wise capacity before collecting payment or submitting entries
+      for (const event of checkoutItems) {
+        const hasLimits = event.max_participants != null
+          || (event.registration_participant_quotas && typeof event.registration_participant_quotas === 'object' && Object.keys(event.registration_participant_quotas).length > 0)
+          || (Array.isArray(event.registration_participant_types) && event.registration_participant_types.length > 0);
+        if (!hasLimits) continue;
+        const slots = await fetchEventRegistrationSlots(event.id);
+        const baseLimit = getEventLimitStatus(event, slots);
+        if (baseLimit.isTotalFull) {
+          setCheckoutStep('cart');
+          throw new Error(`${event.title}: ${baseLimit.fullReason}`);
+        }
+        const ids = event.isTeam
+          ? groupParticipantIds(freshGroups.find(g => g.id === selectedGroups[event.id])!)
+          : [user.id];
+        const { data: memberProfiles } = await supabase.from('profiles').select('id, batch').in('id', ids);
+        const batchNeeds = new Map<string, number>();
+        for (const id of ids) {
+          const batch = (memberProfiles || []).find((p: any) => p.id === id)?.batch || (id === user.id ? (profile as any)?.batch : '');
+          if (batch) batchNeeds.set(batch.trim(), (batchNeeds.get(batch.trim()) || 0) + 1);
+        }
+        for (const [batch, needCount] of batchNeeds.entries()) {
+          const memberLimit = getEventLimitStatus(event, slots, batch);
+          if (!memberLimit.isBatchAllowed) {
+            setCheckoutStep('cart');
+            throw new Error(`${event.title}: ${memberLimit.fullReason}`);
+          }
+          if (memberLimit.viewerBatchLimit != null) {
+            if (memberLimit.viewerBatchLimit <= 0) {
+              setCheckoutStep('cart');
+              throw new Error(`${event.title}: Registration is closed for ${batch}.`);
+            }
+            const usedMatch = findBatchEntry(memberLimit.batchUsed, batch);
+            const used = usedMatch ? usedMatch[1] : 0;
+            if (slots != null && used + needCount > memberLimit.viewerBatchLimit) {
+              setCheckoutStep('cart');
+              const left = Math.max(memberLimit.viewerBatchLimit - used, 0);
+              throw new Error(
+                left === 0
+                  ? `${event.title}: Registration full for ${batch} — all ${memberLimit.viewerBatchLimit} spots are taken.`
+                  : `${event.title}: Only ${left} of ${memberLimit.viewerBatchLimit} spots left for ${batch} (your team has ${needCount}).`
+              );
+            }
+          }
+        }
+      }
       const paidItems = checkoutItems.filter(e => e.payment_enabled && Number(e.payment_amount) > 0);
       if (checkoutStep === 'payment') {
         const changed = checkoutItems.find(event => {

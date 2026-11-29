@@ -5,7 +5,9 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../ToastProvider';
-import { dualRead, dualUpdate } from '../../lib/dualDb';
+import { dualRead, dualUpdate, invalidateTableCache } from '../../lib/dualDb';
+import { fetchEventRegistrationSlots } from '../../services/eventRegistrationSlots';
+import { findBatchEntry, type EventRegistrationSlots } from '../../utils/eventUtils';
 import { LogOut, Save, MessageCircle, Link as LinkIcon, ExternalLink, Users, Search, Download, X, CheckCircle, XCircle, RefreshCw, AlertTriangle, Wifi, SendHorizonal, Mail, Phone, ToggleLeft, ToggleRight, Lock, Unlock, Filter, ChevronDown, Trophy, Loader2, Sparkles, Trash2, UserCheck, Image, IndianRupee, Clock, CalendarClock } from 'lucide-react';
 import { exportPdf, type RegistrationColumnKey } from '../../utils/reportExport';
 import { AnnouncementsPanel } from '../shared/AnnouncementsPanel';
@@ -73,11 +75,25 @@ const mapCoordinatorRegistration = (registration: any) => {
   };
 };
 
+const extractAdminBatches = (values: unknown): string[] => {
+  if (!Array.isArray(values)) return [];
+  const seen = new Map<string, string>();
+  for (const raw of values) {
+    if (typeof raw !== 'string') continue;
+    const label = raw.trim();
+    if (!label) continue;
+    const lower = label.toLowerCase();
+    if (lower.includes('select') || label.startsWith('.')) continue;
+    if (!seen.has(lower)) seen.set(lower, label);
+  }
+  return Array.from(seen.values());
+};
+
 export const CoordinatorDashboard: React.FC = () => {
   const realtimeReady = React.useRef(false);
   const navigate = useNavigate();
   // We still use useData for events (public) but NOT for registrations (RLS protected)
-  const { events, updateEvent } = useData() as any; 
+  const { events, updateEvent, siteSettings, refreshAll } = useData() as any; 
   const { push } = useToast();
   const pdfBranding = usePdfBranding({ publicAccess: true });
   
@@ -141,6 +157,13 @@ export const CoordinatorDashboard: React.FC = () => {
   const [regClosesAt, setRegClosesAt] = useState('');
   const [savingRegWindow, setSavingRegWindow] = useState(false);
 
+  // Registration limits state
+  const [maxParticipants, setMaxParticipants] = useState('');
+  const [batchQuotas, setBatchQuotas] = useState<Record<string, string>>({});
+  const [savingLimits, setSavingLimits] = useState(false);
+  const [registrationSlots, setRegistrationSlots] = useState<EventRegistrationSlots | null>(null);
+  const limitsLoadedRef = React.useRef<string | number | null>(null);
+
   // Rejection reason modal state
   const [rejectingRegId, setRejectingRegId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -157,10 +180,49 @@ export const CoordinatorDashboard: React.FC = () => {
   useEffect(() => {
     if (!session?.eventId) return;
     const activeEvent = events.find((event: any) => String(event.id) === String(session.eventId));
-    if (typeof activeEvent?.registration_open === 'boolean') {
-      setRegistrationOpen(activeEvent.registration_open);
+    if (activeEvent) {
+      setEventDetails((prev: any) => {
+        if (
+          prev &&
+          String(prev.id) === String(activeEvent.id) &&
+          prev.registration_open === activeEvent.registration_open &&
+          prev.max_participants === activeEvent.max_participants &&
+          prev.updated_at === activeEvent.updated_at &&
+          JSON.stringify(prev.registration_participant_quotas ?? null) === JSON.stringify(activeEvent.registration_participant_quotas ?? null) &&
+          JSON.stringify(prev.registration_participant_types ?? null) === JSON.stringify(activeEvent.registration_participant_types ?? null)
+        ) {
+          return prev;
+        }
+        return activeEvent;
+      });
+      if (typeof activeEvent.registration_open === 'boolean') {
+        setRegistrationOpen(activeEvent.registration_open);
+      }
+      if (limitsLoadedRef.current !== String(activeEvent.id)) {
+        limitsLoadedRef.current = String(activeEvent.id);
+        setPaymentEnabled(activeEvent.payment_enabled || false);
+        setCoordinatorUpiId(activeEvent.coordinator_upi_id || '');
+        setCoordinatorUpiName(activeEvent.coordinator_upi_name || '');
+        setPaymentAmount(activeEvent.payment_amount ? String(activeEvent.payment_amount) : '');
+        if (activeEvent.registration_opens_at) setRegOpensAt(activeEvent.registration_opens_at.slice(0, 16));
+        if (activeEvent.registration_closes_at) setRegClosesAt(activeEvent.registration_closes_at.slice(0, 16));
+        setMaxParticipants(activeEvent.max_participants != null ? String(activeEvent.max_participants) : '');
+        const quotas = activeEvent.registration_participant_quotas;
+        if (quotas && typeof quotas === 'object' && !Array.isArray(quotas)) {
+          setBatchQuotas(Object.fromEntries(Object.entries(quotas).map(([k, v]) => [k, String(v)])));
+        } else {
+          setBatchQuotas({});
+        }
+      }
     }
   }, [events, session?.eventId]);
+
+  const refreshRegistrationSlots = useCallback(async (eventId?: string | number | null) => {
+    const id = eventId ?? session?.eventId;
+    if (!id) return;
+    const slots = await fetchEventRegistrationSlots(id);
+    if (slots) setRegistrationSlots(slots);
+  }, [session?.eventId]);
 
   // Manual & AI Grouping states
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -265,6 +327,7 @@ export const CoordinatorDashboard: React.FC = () => {
         payData.forEach((s: any) => { map[s.registration_id] = s; });
         setPaymentSubmissions(map);
       }
+      await refreshRegistrationSlots(session.eventId);
       setNewRegsCount(0);
       push({ message: '🔄 Data refreshed successfully!', type: 'success' });
     } catch (err: any) {
@@ -272,10 +335,11 @@ export const CoordinatorDashboard: React.FC = () => {
     } finally {
       setIsManualRefreshing(false);
     }
-  }, [session, fetchData, push]);
+  }, [session, fetchData, push, refreshRegistrationSlots]);
 
   useEffect(() => {
     const mounted = { current: true };
+    let warnTimer: ReturnType<typeof setTimeout> | undefined;
 
     const loadData = async () => {
       try {
@@ -301,31 +365,21 @@ export const CoordinatorDashboard: React.FC = () => {
 
         if (mounted.current) setSession(data);
 
-        // Load event details from cached context
-        const event = events.find((e: any) => e.id === data.eventId);
-        if (event && mounted.current) {
-          setEventDetails(event);
-          if (typeof event.registration_open === 'boolean') setRegistrationOpen(event.registration_open);
-          // Load payment settings
-          setPaymentEnabled(event.payment_enabled || false);
-          setCoordinatorUpiId(event.coordinator_upi_id || '');
-          setCoordinatorUpiName(event.coordinator_upi_name || '');
-          setPaymentAmount(event.payment_amount ? String(event.payment_amount) : '');
-          // Load registration window
-          if (event.registration_opens_at) setRegOpensAt(event.registration_opens_at.slice(0, 16));
-          if (event.registration_closes_at) setRegClosesAt(event.registration_closes_at.slice(0, 16));
-        }
-
         await fetchData(data, mounted);
+
+        // Fetch registration slot counts
+        if (data.eventId) {
+          fetchEventRegistrationSlots(data.eventId)
+            .then(slots => { if (mounted.current && slots) setRegistrationSlots(slots); });
+        }
 
         // Token expiry warning: warn 5 minutes before expiry
         if (data.expiresAt) {
           const msLeft = new Date(data.expiresAt).getTime() - Date.now() - 5 * 60 * 1000;
           if (msLeft > 0) {
-            const warnTimer = setTimeout(() => {
+            warnTimer = setTimeout(() => {
               if (mounted.current) setTokenWarning(true);
             }, msLeft);
-            return () => clearTimeout(warnTimer);
           } else {
             // Less than 5 min remaining — show warning immediately
             if (mounted.current) setTokenWarning(true);
@@ -339,8 +393,11 @@ export const CoordinatorDashboard: React.FC = () => {
 
     loadData();
 
-    return () => { mounted.current = false; };
-  }, [navigate, events, fetchData]);
+    return () => {
+      mounted.current = false;
+      if (warnTimer) clearTimeout(warnTimer);
+    };
+  }, [navigate, fetchData]);
 
   // Real-time subscription for new registrations & payment submissions
   useEffect(() => {
@@ -371,6 +428,7 @@ export const CoordinatorDashboard: React.FC = () => {
                 prev.filter((r: any) => r.reg_id !== payload.old.id)
               );
             }
+            void refreshRegistrationSlots(session.eventId);
           }
         )
         .on(
@@ -592,12 +650,13 @@ export const CoordinatorDashboard: React.FC = () => {
           setSelectedReg((prev: any) => ({ ...prev, status: 'rejected', is_active: false }));
         }
       }
+      void refreshRegistrationSlots(session.eventId);
     } catch (e: any) {
       push({ message: e.message || `Failed to update status`, type: 'error' });
     } finally {
       setIsUpdatingStatus(null);
     }
-  }, [session, selectedReg, push]);
+  }, [session, selectedReg, push, refreshRegistrationSlots]);
 
   // Grouping handlers
   const handleBulkGroup = async (groupName: string, studentIds: string[]) => {
@@ -1280,6 +1339,7 @@ export const CoordinatorDashboard: React.FC = () => {
       );
       push({ message: 'Registration rejected.', type: 'info' });
       if (selectedReg?.reg_id === rejectingRegId) setSelectedReg(null);
+      void refreshRegistrationSlots(session?.eventId);
     } catch (e: any) {
       push({ message: e.message || 'Failed to reject', type: 'error' });
     } finally {
@@ -1287,7 +1347,7 @@ export const CoordinatorDashboard: React.FC = () => {
       setRejectingRegId(null);
       setRejectionReason('');
     }
-  }, [rejectingRegId, rejectionReason, push, selectedReg]);
+  }, [rejectingRegId, rejectionReason, push, selectedReg, session?.eventId, refreshRegistrationSlots]);
 
   // Verify payment (payment_pending → approved)
   const handleVerifyPayment = useCallback(async (regId: string) => {
@@ -1299,12 +1359,13 @@ export const CoordinatorDashboard: React.FC = () => {
         prev.map(r => r.reg_id === regId ? { ...r, status: 'approved', is_active: true } : r)
       );
       push({ message: '✅ Payment verified! Registration approved.', type: 'success' });
+      void refreshRegistrationSlots(session?.eventId);
     } catch (e: any) {
       push({ message: e.message || 'Verification failed', type: 'error' });
     } finally {
       setIsUpdatingStatus(null);
     }
-  }, [session, push]);
+  }, [session, push, refreshRegistrationSlots]);
 
   // Load payment submissions for the current event
   useEffect(() => {
@@ -1375,6 +1436,102 @@ export const CoordinatorDashboard: React.FC = () => {
       setSavingRegWindow(false);
     }
   }, [session, regOpensAt, regClosesAt, push, updateEvent]);
+
+  const eventAdminBatches = useMemo(
+    () => extractAdminBatches(eventDetails?.registration_participant_types),
+    [eventDetails?.registration_participant_types]
+  );
+  const siteAdminBatches = useMemo(
+    () => extractAdminBatches(siteSettings?.registration_participant_types),
+    [siteSettings?.registration_participant_types]
+  );
+  // Batches come strictly from Admin configuration (per-event override if non-empty, else global site_settings).
+  const adminConfiguredBatches = eventAdminBatches.length > 0 ? eventAdminBatches : siteAdminBatches;
+  const isEventBatchRestricted = eventAdminBatches.length > 0;
+  const batchesLoading = !siteSettings && eventAdminBatches.length === 0;
+
+  // Never render fake 0 counts while registrations and slots RPC are both still loading.
+  const countsReady = registrationSlots !== null || !isLoadingData;
+  const liveCounts = useMemo(() => {
+    if (registrationSlots !== null) {
+      return {
+        totalUsed: registrationSlots.total_used,
+        batchUsed: registrationSlots.batch_used || {},
+      };
+    }
+    const activeRegs = rpcRegistrations.filter(
+      (r: any) => !r.deleted_at && String(r.status || '').toLowerCase() !== 'rejected'
+    );
+    const batchUsed: Record<string, number> = {};
+    for (const r of activeRegs) {
+      if (r.is_team_registration && Array.isArray(r.team_members) && r.team_members.length > 0) {
+        for (const member of r.team_members) {
+          const b = String(member?.batch || member?.participant_type || r.batch || r.participant_type || '').trim();
+          if (b) batchUsed[b] = (batchUsed[b] || 0) + 1;
+        }
+      } else {
+        const b = String(r.batch || r.participant_type || '').trim();
+        if (b) batchUsed[b] = (batchUsed[b] || 0) + 1;
+      }
+    }
+    return {
+      totalUsed: activeRegs.length,
+      batchUsed,
+    };
+  }, [registrationSlots, rpcRegistrations]);
+
+  // Save registration limits (total + per-batch quotas on Admin-configured batches only)
+  const saveLimitsPayload = useCallback(async (parsedMax: number | null, parsedQuotas: Record<string, number>) => {
+    if (!session) return;
+    setSavingLimits(true);
+    try {
+      const { data: slots, error } = await supabase.rpc('set_event_registration_limits', {
+        p_event_id: String(session.eventId),
+        p_max_participants: parsedMax,
+        p_batch_quotas: parsedQuotas,
+      });
+      if (error) throw error;
+      if (slots) setRegistrationSlots(slots as EventRegistrationSlots);
+      invalidateTableCache('events');
+      setEventDetails((prev: any) => prev ? { ...prev, max_participants: parsedMax, registration_participant_quotas: parsedQuotas } : prev);
+      if (typeof refreshAll === 'function') void refreshAll(true);
+      push({ message: '🎯 Registration limits saved!', type: 'success' });
+    } catch (e: any) {
+      push({ message: e.message || 'Failed to save registration limits', type: 'error' });
+    } finally {
+      setSavingLimits(false);
+    }
+  }, [session, push, refreshAll]);
+
+  const handleSaveRegistrationLimits = useCallback(async () => {
+    if (!session) return;
+    const trimmedMax = maxParticipants.trim();
+    const parsedMax = trimmedMax === '' ? null : Number(trimmedMax);
+    if (parsedMax !== null && (!Number.isInteger(parsedMax) || parsedMax < 1)) {
+      push({ message: 'Total limit must be a positive whole number, or leave empty for no limit.', type: 'error' });
+      return;
+    }
+    const parsedQuotas: Record<string, number> = {};
+    for (const batch of adminConfiguredBatches) {
+      const entry = findBatchEntry(batchQuotas, batch);
+      if (!entry) continue;
+      const val = entry[1].trim();
+      if (val === '') continue;
+      const n = Number(val);
+      if (!Number.isInteger(n) || n < 0) {
+        push({ message: `Invalid quota for ${batch}. Enter 0 or a positive whole number, or leave empty.`, type: 'error' });
+        return;
+      }
+      parsedQuotas[batch] = n;
+    }
+    await saveLimitsPayload(parsedMax, parsedQuotas);
+  }, [session, maxParticipants, batchQuotas, adminConfiguredBatches, push, saveLimitsPayload]);
+
+  const handleClearRegistrationLimits = useCallback(async () => {
+    setMaxParticipants('');
+    setBatchQuotas({});
+    await saveLimitsPayload(null, {});
+  }, [saveLimitsPayload]);
 
   if (!session) return null;
 
@@ -1499,6 +1656,95 @@ export const CoordinatorDashboard: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {/* Capacity indicator */}
+          {(() => {
+            const totalLimit = registrationSlots?.total_limit ?? (typeof eventDetails?.max_participants === 'number' ? eventDetails.max_participants : null);
+            const rawBatchLimits = registrationSlots?.batch_limits ?? (
+              eventDetails?.registration_participant_quotas && typeof eventDetails.registration_participant_quotas === 'object' && !Array.isArray(eventDetails.registration_participant_quotas)
+                ? eventDetails.registration_participant_quotas
+                : {}
+            );
+            const batchEntries = batchesLoading
+              ? []
+              : adminConfiguredBatches
+                  .map(batch => {
+                    const m = findBatchEntry(rawBatchLimits, batch);
+                    const n = m != null ? Number(m[1]) : NaN;
+                    return Number.isFinite(n) && n >= 0 ? ([batch, n] as const) : null;
+                  })
+                  .filter((entry): entry is readonly [string, number] => entry !== null);
+
+            if (totalLimit == null && batchEntries.length === 0) return null;
+
+            const totalUsed = countsReady ? liveCounts.totalUsed : null;
+            const totalRemaining = totalLimit != null && totalUsed != null
+              ? (registrationSlots && registrationSlots.total_limit === totalLimit && registrationSlots.total_remaining != null
+                  ? registrationSlots.total_remaining
+                  : Math.max(totalLimit - totalUsed, 0))
+              : null;
+
+            return (
+              <div className="px-4 pt-3 pb-1">
+                <div className="rounded-xl border border-amber-500/15 bg-amber-500/[0.04] p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Filter size={12} className="text-amber-400" />
+                    <span className="text-[10px] font-black text-amber-400/70 uppercase tracking-wider">Registration Capacity</span>
+                  </div>
+                  {totalLimit != null && (
+                    <div className="mb-2">
+                      <div className="flex items-center justify-between text-[11px] mb-1">
+                        <span className="text-white/60 font-bold">Total</span>
+                        <span className="font-black text-white">
+                          {totalUsed != null ? `${totalUsed} / ${totalLimit}` : `… / ${totalLimit}`}
+                          {totalRemaining != null && (
+                            <span className={`ml-1 ${totalRemaining > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              ({totalRemaining} left)
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            totalRemaining === 0 ? 'bg-rose-500' : (totalRemaining ?? 99) <= 3 ? 'bg-amber-500' : 'bg-emerald-500'
+                          }`}
+                          style={{ width: `${totalUsed != null && totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {batchEntries.length > 0 && (
+                    <div className="space-y-1">
+                      {batchEntries.map(([batch, limit]) => {
+                        const usedMatch = countsReady ? findBatchEntry(liveCounts.batchUsed, batch) : undefined;
+                        const used = countsReady ? (usedMatch ? usedMatch[1] : 0) : null;
+                        const remMatch = countsReady ? findBatchEntry(registrationSlots?.batch_remaining, batch) : undefined;
+                        const remaining = used == null
+                          ? null
+                          : registrationSlots && findBatchEntry(registrationSlots.batch_limits, batch)?.[1] === limit && remMatch
+                            ? remMatch[1]
+                            : Math.max(limit - used, 0);
+                        return (
+                          <div key={batch} className="flex items-center justify-between text-[10px]">
+                            <span className="text-white/50 font-bold truncate max-w-[100px]">{batch}</span>
+                            <span className="font-black">
+                              <span className="text-white/70">{used != null ? `${used}/${limit}` : `…/${limit}`}</span>
+                              {limit === 0 ? (
+                                <span className="ml-1 text-rose-400">(closed)</span>
+                              ) : remaining != null ? (
+                                <span className={`ml-1 ${remaining === 0 ? 'text-rose-400' : 'text-emerald-400/70'}`}>({remaining} left)</span>
+                              ) : null}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Registration pill */}
           {registrationOpen !== null && (
@@ -2182,6 +2428,163 @@ export const CoordinatorDashboard: React.FC = () => {
                     className="flex items-center gap-2 px-5 py-2.5 text-sm font-black rounded-xl text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-50 transition-all shadow-[0_0_20px_rgba(139,92,246,0.2)]"
                   >
                     <Save size={14} />{savingRegWindow ? 'Saving...' : 'Save Window'}
+                  </button>
+                </div>
+
+                {/* 🎯 Registration Limits Card */}
+                <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/[0.08] p-5 relative overflow-hidden">
+                  <div className="absolute top-0 left-0 w-64 h-64 bg-amber-500/[0.05] rounded-full blur-[80px] translate-y-1/2 -translate-x-1/2 pointer-events-none" />
+                  <div className="flex items-start justify-between gap-3 mb-1">
+                    <h3 className="text-sm font-black text-white flex items-center gap-2 uppercase tracking-wider">
+                      <Filter size={15} className="text-amber-400" />Registration Limits
+                    </h3>
+                    {(maxParticipants.trim() || adminConfiguredBatches.some(b => findBatchEntry(batchQuotas, b)?.[1]?.trim())) && (
+                      <button
+                        type="button"
+                        onClick={handleClearRegistrationLimits}
+                        disabled={savingLimits}
+                        className="text-[10px] font-black uppercase tracking-wider text-gray-400 hover:text-rose-300 transition-colors disabled:opacity-50"
+                      >
+                        Clear all limits
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-500 mb-4">
+                    Optional per-event caps (first-come, first-served). Set a total limit across all batches, or cap specific Admin-configured batches (e.g., first 7 from one batch). Leave blank to keep unlimited.
+                  </p>
+
+                  {/* Total limit */}
+                  <div className="mb-4">
+                    <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-1.5">
+                      {eventDetails?.registration_default_mode === 'team'
+                        ? 'Total Registration Limit (teams / entries across all batches)'
+                        : 'Total Registration Limit (all batches combined)'}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={maxParticipants}
+                      onChange={e => setMaxParticipants(e.target.value)}
+                      placeholder="No total limit"
+                      className="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50 placeholder-gray-600"
+                    />
+                    {maxParticipants.trim() !== '' && Number.isInteger(Number(maxParticipants.trim())) && Number(maxParticipants.trim()) >= 1 && (
+                      <p className="text-[10px] text-amber-400/80 mt-1 font-bold">
+                        {countsReady ? (
+                          (() => {
+                            const lim = Number(maxParticipants.trim());
+                            const rem = registrationSlots && registrationSlots.total_limit === lim && registrationSlots.total_remaining != null
+                              ? registrationSlots.total_remaining
+                              : Math.max(lim - liveCounts.totalUsed, 0);
+                            return `${liveCounts.totalUsed}/${lim} slots used · ${rem} remaining`;
+                          })()
+                        ) : (
+                          'Loading live registration count…'
+                        )}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Per-batch quotas (Admin-configured batches only) */}
+                  <div className="mb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest">
+                        Per-Batch Limits (Admin-configured batches only)
+                      </label>
+                      {!batchesLoading && adminConfiguredBatches.length > 0 && (
+                        <span className="text-[10px] text-gray-500 font-bold">
+                          {adminConfiguredBatches.length} {isEventBatchRestricted ? 'event-allowed' : 'Admin'} {adminConfiguredBatches.length === 1 ? 'batch' : 'batches'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-gray-600 mb-3">
+                      Leave empty for no batch-specific cap. Set 0 to close that batch. Batches are managed by Admin only.
+                    </p>
+
+                    {batchesLoading ? (
+                      <p className="text-xs text-gray-500 italic">Loading batches configured by Admin…</p>
+                    ) : adminConfiguredBatches.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {adminConfiguredBatches.map(batch => {
+                          const usedMatch = countsReady ? findBatchEntry(liveCounts.batchUsed, batch) : undefined;
+                          const used = usedMatch ? usedMatch[1] : 0;
+                          const quotaMatch = findBatchEntry(batchQuotas, batch);
+                          const quotaKey = quotaMatch ? quotaMatch[0] : batch;
+                          const limit = quotaMatch ? quotaMatch[1] : '';
+                          const parsedLimit = limit.trim() !== '' ? Number(limit.trim()) : null;
+                          const remMatch = countsReady ? findBatchEntry(registrationSlots?.batch_remaining, batch) : undefined;
+                          const remaining = !countsReady
+                            ? null
+                            : parsedLimit != null && Number.isFinite(parsedLimit) && parsedLimit >= 0
+                              ? (registrationSlots && findBatchEntry(registrationSlots.batch_limits, batch)?.[1] === parsedLimit && remMatch
+                                  ? remMatch[1]
+                                  : Math.max(parsedLimit - used, 0))
+                              : null;
+                          return (
+                            <div key={batch} className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+                              <span className="text-xs font-black text-white min-w-[78px] max-w-[110px] truncate" title={batch}>{batch}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                aria-label={`Limit for ${batch}`}
+                                value={limit}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setBatchQuotas(prev => {
+                                    const next = { ...prev };
+                                    if (val === '') delete next[quotaKey];
+                                    else next[quotaKey] = val;
+                                    return next;
+                                  });
+                                }}
+                                placeholder="No limit"
+                                className="flex-1 bg-black/50 border border-white/10 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-amber-500/50 placeholder-gray-600 min-w-0"
+                              />
+                              <span className="text-[10px] text-gray-500 font-bold whitespace-nowrap">
+                                {countsReady ? `${used} used` : '…'}
+                                {countsReady && parsedLimit != null && Number.isFinite(parsedLimit) ? ` / ${parsedLimit}` : ''}
+                                {parsedLimit === 0 ? (
+                                  <span className="text-rose-400 ml-1">· Closed</span>
+                                ) : remaining != null ? (
+                                  <span className={`ml-1 ${remaining === 0 ? 'text-rose-400' : 'text-amber-400/80'}`}>· {remaining} left</span>
+                                ) : null}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-500 italic">
+                        No batches configured by Admin yet. You can still set a total limit above, or ask an Admin to add batches in Batch Model settings.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Summary preview */}
+                  {(maxParticipants.trim() || adminConfiguredBatches.some(b => findBatchEntry(batchQuotas, b)?.[1]?.trim())) && (
+                    <div className="p-3 rounded-xl bg-amber-500/[0.06] border border-amber-500/20 mb-4">
+                      <p className="text-[10px] text-amber-400/60 uppercase tracking-widest font-black mb-1">Active Limit Summary</p>
+                      {maxParticipants.trim() && (
+                        <p className="text-xs text-white font-bold">Total cap: first {maxParticipants} registrations across all batches</p>
+                      )}
+                      {adminConfiguredBatches.map(batch => {
+                        const val = findBatchEntry(batchQuotas, batch)?.[1]?.trim() || '';
+                        if (!val) return null;
+                        return (
+                          <p key={batch} className="text-xs text-white/70">
+                            {batch}: {Number(val) === 0 ? 'registration closed (0)' : `first ${val} students`}
+                          </p>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={handleSaveRegistrationLimits}
+                    disabled={savingLimits || batchesLoading}
+                    className="flex items-center gap-2 px-5 py-2.5 text-sm font-black rounded-xl text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50 transition-all shadow-[0_0_20px_rgba(217,119,6,0.2)]"
+                  >
+                    <Save size={14} />{savingLimits ? 'Saving...' : 'Save Limits'}
                   </button>
                 </div>
 

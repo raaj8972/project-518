@@ -101,6 +101,13 @@
 .arena-format svg{color:#d3ba73;width:17px;height:17px}
 .arena-highlights{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
 .arena-highlights span{font-size:9px;padding:5px 8px;border:1px solid #9e8e5944;color:#cdd4be}
+.arena-capacity{padding:14px 16px;border:1px solid #bda46644;border-radius:3px 10px;background:#1a2e1a55}
+.arena-capacity-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:11px;color:#c3ceb9;margin:6px 0 0}
+.arena-capacity-row strong{color:#f0dca3;font-weight:500}
+.arena-capacity-batches{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.arena-capacity-chip{font-size:10px;padding:4px 9px;border:1px solid #bda46644;border-radius:4px;color:#d6dfc9;background:#0e201480}
+.arena-capacity-chip.is-own{border-color:#d7b86a;color:#fff0c5}
+.arena-capacity-chip.is-full{border-color:#c96e6266;color:#f3a89c;background:#3a171555}
 .arena-rules-link{display:flex;align-items:center;gap:13px;width:100%;margin:24px 0 12px;padding:15px;background:#354a252b;border:1px solid #bda46666;border-radius:3px 10px;color:#e6d7aa;text-align:left;transition:background .2s}
 .arena-rules-link:hover{background:#354a2566}
 .arena-rules-link>svg{height:23px;width:23px;flex-shrink:0;color:#d7c076}

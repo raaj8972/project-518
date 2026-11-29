@@ -3,7 +3,8 @@ import React, { useState, useEffect, useId } from 'react';
 import { CalendarIcon, CheckCircledIcon } from '@radix-ui/react-icons';
 import { useFestivalDialog } from '../hooks/useFestivalDialog';
 import { eventDate } from '../utils/eventPresentation';
-import { canRegisterNow } from '../utils/eventUtils';
+import { canRegisterNow, getEventLimitStatus, type EventRegistrationSlots } from '../utils/eventUtils';
+import { fetchEventRegistrationSlots } from '../services/eventRegistrationSlots';
 import '../styles/EventArena.css';
 import { createPortal } from 'react-dom';
 import { X, User, Users, Mail, Phone, BookOpen, ChevronRight, Check, Loader2, AlertCircle, Building2, Sparkles, PartyPopper, IndianRupee } from 'lucide-react';
@@ -61,9 +62,11 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
   const [myGroups, setMyGroups] = useState<any[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(false);
   const [oneClickLoading, setOneClickLoading] = useState(false);
+  const [eventSlots, setEventSlots] = useState<EventRegistrationSlots | null>(null);
 
   const event = previewOverrides?.events?.find((e: any) => e.id === eventId) || events.find((e: any) => e.id === eventId);
   const settings = previewOverrides?.siteSettings || siteSettings;
+  const limitStatus = getEventLimitStatus(event, eventSlots, profile?.batch);
 
   const isTeamAllowed = event?.registration_default_mode === 'team' || !event?.registration_mode_locked;
   const minTeamSize = event?.team_min_members || 2;
@@ -89,8 +92,13 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
       }
       // Fetch student's groups for 1-click registration
       if (user && isAuthenticated) fetchMyGroups();
+      if (!previewOverrides) {
+        void fetchEventRegistrationSlots(eventId).then(slots => setEventSlots(slots));
+      } else {
+        setEventSlots(null);
+      }
     }
-  }, [isOpen, eventId, user, isAuthenticated]);
+  }, [isOpen, eventId, user, isAuthenticated, previewOverrides]);
 
   useEffect(() => {
     if (isOpen && user) {
@@ -168,6 +176,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
   const handleOneClickIndividual = async () => {
     if (!user || !profile || !isProfileComplete) return;
     if (!canRegisterNow(event)) return setError('Registration is currently closed for this event.');
+    if (!previewOverrides && limitStatus.isFullForViewer) return setError(limitStatus.fullReason || 'Registration is full for this event.');
     if (!previewOverrides) { openCheckout(false); return; }
     if (!await clashCheck.check([{ ...event, id: eventId, title: eventTitle }])) return;
     setOneClickLoading(true);
@@ -267,6 +276,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
     setError(null);
     if (!canRegisterNow(event)) return setError('Registration is currently closed for this event.');
     if (!previewOverrides) {
+      if (limitStatus.isFullForViewer) return setError(limitStatus.fullReason || 'Registration is full for this event.');
       if (!user || !isProfileComplete) return setError('Complete your student profile and college IQMG number before registering.');
       if (!profile?.is_approved) return setError('Your student profile is waiting for admin approval.');
       if (mode === 'team' && !selectedSavedTeam) return setError('Choose an accepted team above, or create one in My teams first.');
@@ -499,6 +509,22 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
                  className="flex-1 overflow-y-auto px-7 pb-32 custom-scrollbar space-y-6"
               >
                   {!previewOverrides && (!isProfileComplete || !profile?.is_approved) && <div role="alert" className="text-sm text-amber-200"><p>{!isProfileComplete ? 'Complete your profile and college IQMG number first.' : 'Your profile is waiting for admin approval.'}</p><a className="arena-inline-link" href="/dashboard">Open student profile setup</a></div>}
+                  {!previewOverrides && limitStatus.hasAnyLimit && (
+                    <div role={limitStatus.isFullForViewer ? 'alert' : 'status'} className={`p-3.5 rounded-2xl border text-xs font-medium space-y-1.5 ${limitStatus.isFullForViewer ? 'bg-rose-500/10 border-rose-500/25 text-rose-200' : 'bg-amber-500/[0.06] border-amber-500/20 text-amber-100'}`}>
+                      {limitStatus.isFullForViewer ? (
+                        <p className="font-bold">{limitStatus.fullReason}</p>
+                      ) : (
+                        <>
+                          {limitStatus.totalLimit != null && (
+                            <p>Total spots left: <strong>{limitStatus.totalRemaining}</strong> of {limitStatus.totalLimit} (first-come, first-served)</p>
+                          )}
+                          {limitStatus.viewerBatchLimit != null && limitStatus.viewerBatchKey && (
+                            <p>Spots left for {limitStatus.viewerBatchKey}: <strong>{limitStatus.viewerBatchRemaining}</strong> of {limitStatus.viewerBatchLimit}</p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                   {/* ─── 1-Click Quick Register (Individual) ─── */}
                   {mode === 'individual' && isProfileComplete && (
                     <div className="p-4 rounded-2xl border border-green-500/20 bg-green-500/[0.03] space-y-3">

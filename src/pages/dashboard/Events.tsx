@@ -1,20 +1,29 @@
 import { useStudentEventTools } from '../../context/StudentEventToolsContext';
 import EventWhatsAppGroup from '../../components/shared/EventWhatsAppGroup';
 import { findScheduleClashes } from '../../utils/scheduleClashes';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { ArrowRightIcon, ArrowTopRightIcon, BackpackIcon, BookmarkIcon, BookmarkFilledIcon, BellIcon, CalendarIcon, Cross2Icon, MagnifyingGlassIcon, PinRightIcon, Share1Icon } from '@radix-ui/react-icons';
 import { toast } from 'react-hot-toast';
 import { useEventsData } from '../../context/EventsContext';
+import { useStudentAuth } from '../../context/StudentAuthContext';
 import { addEventToCalendar, shareEvent } from '../../utils/eventActions';
 import { EVENT_FILTERS, eventCategory, eventDate, eventField, filterEventCatalog } from '../../utils/eventPresentation';
-import { canRegisterNow } from '../../utils/eventUtils';
+import { canRegisterNow, getEventLimitStatus, type EventRegistrationSlots } from '../../utils/eventUtils';
+import { fetchPublicEventRegistrationSlots } from '../../services/eventRegistrationSlots';
 import { registrationStatus, registrationTitle, registrationWhen, type StudentRegistration } from '../../utils/studentDashboard';
 
 export default function Events() {
   const tools = useStudentEventTools();
+  const { profile } = useStudentAuth();
   const { registrations, dataLoading } = useOutletContext<{ registrations: StudentRegistration[]; dataLoading: boolean }>();
   const { events, loading, isLoaded } = useEventsData();
+  const [eventSlots, setEventSlots] = useState<Record<string, EventRegistrationSlots>>({});
+  useEffect(() => {
+    let active = true;
+    void fetchPublicEventRegistrationSlots().then(slots => { if (active) setEventSlots(slots); });
+    return () => { active = false; };
+  }, [events]);
   const [params, setParams] = useSearchParams();
   const registeredView = params.get('view') === 'registrations';
   const savedView = params.get('view') === 'saved';
@@ -152,9 +161,32 @@ export default function Events() {
           </p>
           {tools?.ready && findScheduleClashes([event], tools.schedule).length > 0 && <p className="sd-clash-hint">Check your schedule: a clash with another entry is possible.</p>}
           <div className="sd-catalog-bottom">
-            <span className={`sd-status ${registeredIds.has(String(event.id)) ? 'sd-status-success' : canRegisterNow(event) ? 'sd-status-success' : 'sd-status-neutral'}`}>
-              {registeredIds.has(String(event.id)) ? 'Already registered' : canRegisterNow(event) ? 'Registration open' : 'Registration closed'}
-            </span>
+            {(() => {
+              const isReg = registeredIds.has(String(event.id));
+              const open = canRegisterNow(event);
+              const limitStatus = getEventLimitStatus(event, eventSlots[String(event.id)], profile?.batch);
+              const tone = isReg
+                ? 'sd-status-success'
+                : !open || limitStatus.isFullForViewer
+                  ? 'sd-status-neutral'
+                  : 'sd-status-success';
+              const text = isReg
+                ? 'Already registered'
+                : !open
+                  ? 'Registration closed'
+                  : limitStatus.isTotalFull
+                    ? 'Event full'
+                    : !limitStatus.isBatchAllowed || limitStatus.isBatchClosed
+                      ? `Closed for ${profile?.batch || 'batch'}`
+                      : limitStatus.isBatchFull
+                        ? `Full for ${profile?.batch || 'batch'}`
+                        : limitStatus.viewerBatchRemaining != null && limitStatus.viewerBatchLimit != null
+                          ? `Open · ${limitStatus.viewerBatchRemaining}/${limitStatus.viewerBatchLimit} left`
+                          : limitStatus.totalRemaining != null && limitStatus.totalLimit != null
+                            ? `Open · ${limitStatus.totalRemaining}/${limitStatus.totalLimit} left`
+                            : 'Registration open';
+              return <span className={`sd-status ${tone}`}>{text}</span>;
+            })()}
             <Link to={`/events?event=${encodeURIComponent(String(event.id))}`} aria-label={`Details for ${event.title}`}>Details <ArrowTopRightIcon />
             </Link>
           </div>

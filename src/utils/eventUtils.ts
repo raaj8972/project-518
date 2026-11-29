@@ -200,3 +200,158 @@ export const yearLabelFor = (raw: any): string | null => {
   if (l.startsWith('iii') || l.includes('third') || l.includes('3rd')) return '3rd yr';
   return s;
 };
+
+export interface EventRegistrationSlots {
+  total_limit: number | null;
+  total_used: number;
+  total_remaining: number | null;
+  total_students?: number;
+  allowed_batches?: string[];
+  batch_limits: Record<string, number>;
+  batch_used: Record<string, number>;
+  batch_remaining: Record<string, number>;
+}
+
+export interface EventLimitStatus {
+  hasAnyLimit: boolean;
+  allowedBatches: string[];
+  isBatchAllowed: boolean;
+  totalLimit: number | null;
+  totalUsed: number;
+  totalRemaining: number | null;
+  isTotalFull: boolean;
+  batchLimits: Record<string, number>;
+  batchUsed: Record<string, number>;
+  batchRemaining: Record<string, number>;
+  viewerBatchKey: string | null;
+  viewerBatchLimit: number | null;
+  viewerBatchUsed: number;
+  viewerBatchRemaining: number | null;
+  isBatchClosed: boolean;
+  isBatchFull: boolean;
+  isFullForViewer: boolean;
+  fullReason: string | null;
+}
+
+const normalizeBatch = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+
+export function findBatchEntry<T>(map: Record<string, T> | null | undefined, batch: string | null | undefined): [string, T] | null {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
+  const target = normalizeBatch(batch);
+  if (!target) return null;
+  for (const [key, val] of Object.entries(map)) {
+    if (normalizeBatch(key) === target) return [key, val];
+  }
+  return null;
+}
+
+export function normalizeQuotaMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const key = k.trim();
+    const num = Number(v);
+    if (key && Number.isInteger(num) && num >= 0) out[key] = num;
+  }
+  return out;
+}
+
+export function getEventLimitStatus(
+  event: any,
+  slots?: EventRegistrationSlots | null,
+  studentBatch?: string | null
+): EventLimitStatus {
+  const rawAllowed = Array.isArray(slots?.allowed_batches) && slots.allowed_batches.length
+    ? slots.allowed_batches
+    : Array.isArray(event?.registration_participant_types)
+      ? event.registration_participant_types
+      : [];
+  const allowedBatches = rawAllowed.filter((b: unknown): b is string => typeof b === 'string' && Boolean(b.trim()));
+
+  const batchLimits = normalizeQuotaMap(
+    slots?.batch_limits && Object.keys(slots.batch_limits).length > 0
+      ? slots.batch_limits
+      : event?.registration_participant_quotas
+  );
+
+  const batchUsed: Record<string, number> = {};
+  if (slots?.batch_used && typeof slots.batch_used === 'object') {
+    for (const [k, v] of Object.entries(slots.batch_used)) {
+      const n = Number(v);
+      if (k.trim() && Number.isFinite(n) && n >= 0) batchUsed[k.trim()] = n;
+    }
+  }
+
+  const batchRemaining: Record<string, number> = {};
+  for (const [batchKey, limit] of Object.entries(batchLimits)) {
+    const usedMatch = findBatchEntry(batchUsed, batchKey);
+    const used = usedMatch ? usedMatch[1] : 0;
+    const remMatch = findBatchEntry(slots?.batch_remaining, batchKey);
+    batchRemaining[batchKey] = remMatch != null && Number.isFinite(Number(remMatch[1]))
+      ? Math.max(0, Number(remMatch[1]))
+      : Math.max(limit - used, 0);
+  }
+
+  const rawLimit = slots?.total_limit !== undefined ? slots.total_limit : event?.max_participants;
+  const totalLimit = rawLimit != null && Number.isFinite(Number(rawLimit)) ? Number(rawLimit) : null;
+  const totalUsed = slots?.total_used != null && Number.isFinite(Number(slots.total_used))
+    ? Math.max(0, Number(slots.total_used))
+    : Math.max(0, Number(event?.current_registrations) || 0);
+  const totalRemaining = totalLimit != null
+    ? (slots?.total_remaining != null ? Math.max(0, Number(slots.total_remaining)) : Math.max(totalLimit - totalUsed, 0))
+    : null;
+  const isTotalFull = totalLimit != null && (totalLimit <= 0 || totalUsed >= totalLimit);
+
+  const normViewer = normalizeBatch(studentBatch);
+  const isBatchAllowed = !normViewer || allowedBatches.length === 0
+    || allowedBatches.some((b: string) => normalizeBatch(b) === normViewer);
+
+  const limitMatch = findBatchEntry(batchLimits, studentBatch);
+  const viewerBatchKey = limitMatch ? limitMatch[0] : (studentBatch?.trim() || null);
+  const viewerBatchLimit = limitMatch ? limitMatch[1] : null;
+  const usedMatch = findBatchEntry(batchUsed, studentBatch);
+  const viewerBatchUsed = usedMatch ? usedMatch[1] : 0;
+  const viewerBatchRemaining = viewerBatchLimit != null
+    ? Math.max(viewerBatchLimit - viewerBatchUsed, 0)
+    : null;
+
+  const isBatchClosed = viewerBatchLimit !== null && viewerBatchLimit <= 0;
+  const isBatchFull = viewerBatchLimit !== null && viewerBatchLimit > 0 && slots != null && viewerBatchUsed >= viewerBatchLimit;
+  const isFullForViewer = !isBatchAllowed || isTotalFull || isBatchClosed || isBatchFull;
+
+  let fullReason: string | null = null;
+  if (!isBatchAllowed && studentBatch) {
+    fullReason = `Registration for this event is not open for ${studentBatch}.`;
+  } else if (isTotalFull) {
+    fullReason = totalLimit && totalLimit > 0
+      ? `This event is full — all ${totalLimit} spots are taken.`
+      : 'This event is full.';
+  } else if (isBatchClosed && viewerBatchKey) {
+    fullReason = `Registration is closed for ${viewerBatchKey}.`;
+  } else if (isBatchFull && viewerBatchKey && viewerBatchLimit != null) {
+    fullReason = `Registration full for ${viewerBatchKey} — all ${viewerBatchLimit} spots are taken.`;
+  }
+
+  const hasAnyLimit = totalLimit != null || Object.keys(batchLimits).length > 0 || allowedBatches.length > 0;
+
+  return {
+    hasAnyLimit,
+    allowedBatches,
+    isBatchAllowed,
+    totalLimit,
+    totalUsed,
+    totalRemaining,
+    isTotalFull,
+    batchLimits,
+    batchUsed,
+    batchRemaining,
+    viewerBatchKey,
+    viewerBatchLimit,
+    viewerBatchUsed,
+    viewerBatchRemaining,
+    isBatchClosed,
+    isBatchFull,
+    isFullForViewer,
+    fullReason,
+  };
+}
