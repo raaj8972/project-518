@@ -54,7 +54,7 @@ beforeAll(async () => {
     );
     CREATE TABLE public.event_winners (
       id bigint PRIMARY KEY,
-      event_id bigint,
+      event_id text,
       registration_id text,
       "position" integer,
       name text,
@@ -63,6 +63,23 @@ beforeAll(async () => {
       photo_url text,
       created_at timestamptz DEFAULT now()
     );
+    CREATE FUNCTION public.get_public_event_winners()
+    RETURNS TABLE(
+      id bigint,
+      event_id bigint,
+      registration_id text,
+      "position" integer,
+      name text,
+      category text,
+      year text,
+      photo_url text,
+      created_at timestamptz,
+      registration_name text,
+      team_members jsonb
+    )
+    LANGUAGE sql SECURITY DEFINER AS $$
+      SELECT 1::bigint, 1::bigint, ''::text, 1, ''::text, ''::text, ''::text, ''::text, now(), ''::text, '[]'::jsonb WHERE false;
+    $$;
     CREATE TABLE public.payment_submissions (
       id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
       registration_id text,
@@ -110,7 +127,7 @@ beforeAll(async () => {
       ('reg-unpaid', '${student}', 'event-1', 'Student A', '[]'::jsonb, 'pending', false),
       ('reg-paid', '${student}', 'event-1', 'Student B', '[{"name":"Riya","phone":"9999988888","email":"riya@secret.test"},{"name":"Aman","phone":"8888877777"}]'::jsonb, 'approved', false);
     INSERT INTO public.event_winners(id, event_id, registration_id, "position", name, category, year)
-      VALUES (1, 1, 'reg-paid', 1, 'Band Alpha', 'Music', '2026');
+      VALUES (1, 'event-1', 'reg-paid', 1, 'Band Alpha', 'Music', '2026');
     INSERT INTO public.payment_submissions(registration_id, utr_number) VALUES ('reg-paid', 'UTR123456');
     INSERT INTO public.pass_registrations(full_name, email, phone) VALUES
       ('Student One', 'student@iqcity.test', '9111111111'),

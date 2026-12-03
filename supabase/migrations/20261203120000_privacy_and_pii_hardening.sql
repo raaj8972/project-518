@@ -24,62 +24,110 @@ BEGIN
 END $$;
 
 -- 2. Harden get_public_event_winners() to sanitize team_members down to [{"name": "..."}] and lock search_path
+-- Dynamically matches live column types (e.g. event_winners.event_id text vs bigint) so CREATE never hits 42P13.
 DO $$
+DECLARE
+  v_id_type text;
+  v_event_id_type text;
+  v_reg_id_type text;
+  v_pos_type text;
+  v_name_type text;
+  v_cat_type text;
+  v_year_type text;
+  v_photo_type text;
+  v_created_type text;
+  v_reg_name_type text;
 BEGIN
   IF to_regclass('public.event_winners') IS NOT NULL AND to_regclass('public.registrations') IS NOT NULL THEN
-    CREATE OR REPLACE FUNCTION public.get_public_event_winners()
-    RETURNS TABLE(
-      id bigint,
-      event_id bigint,
-      registration_id text,
-      "position" integer,
-      name text,
-      category text,
-      year text,
-      photo_url text,
-      created_at timestamptz,
-      registration_name text,
-      team_members jsonb
-    )
-    LANGUAGE sql
-    STABLE
-    SECURITY DEFINER
-    SET search_path = public, pg_temp
-    AS $fn$
-      SELECT
-        w.id,
-        w.event_id,
-        w.registration_id,
-        w.position AS "position",
-        w.name,
-        w.category,
-        w.year,
-        w.photo_url,
-        w.created_at,
-        r.full_name AS registration_name,
-        (
-          SELECT coalesce(
-            jsonb_agg(
-              jsonb_build_object(
-                'name',
-                CASE
-                  WHEN jsonb_typeof(m) = 'string' THEN m #>> '{}'
-                  ELSE coalesce(m ->> 'name', '')
-                END
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_id_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'id' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_event_id_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'event_id' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_reg_id_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'registration_id' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_pos_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'position' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_name_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'name' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_cat_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'category' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_year_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'year' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_photo_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'photo_url' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_created_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.event_winners') AND a.attname = 'created_at' AND NOT a.attisdropped;
+    SELECT format_type(a.atttypid, a.atttypmod) INTO v_reg_name_type
+    FROM pg_attribute a WHERE a.attrelid = to_regclass('public.registrations') AND a.attname = 'full_name' AND NOT a.attisdropped;
+
+    DROP FUNCTION IF EXISTS public.get_public_event_winners();
+    EXECUTE format(
+      $ddl$
+        CREATE FUNCTION public.get_public_event_winners()
+        RETURNS TABLE(
+          id %s,
+          event_id %s,
+          registration_id %s,
+          "position" %s,
+          name %s,
+          category %s,
+          year %s,
+          photo_url %s,
+          created_at %s,
+          registration_name %s,
+          team_members jsonb
+        )
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = public, pg_temp
+        AS $fn$
+          SELECT
+            w.id,
+            w.event_id,
+            w.registration_id,
+            w.position AS "position",
+            w.name,
+            w.category,
+            w.year,
+            w.photo_url,
+            w.created_at,
+            r.full_name AS registration_name,
+            (
+              SELECT coalesce(
+                jsonb_agg(
+                  jsonb_build_object(
+                    'name',
+                    CASE
+                      WHEN jsonb_typeof(m) = 'string' THEN m #>> '{}'
+                      ELSE coalesce(m ->> 'name', '')
+                    END
+                  )
+                ),
+                '[]'::jsonb
               )
-            ),
-            '[]'::jsonb
-          )
-          FROM jsonb_array_elements(
-            CASE
-              WHEN jsonb_typeof(r.team_members) = 'array' THEN r.team_members
-              ELSE '[]'::jsonb
-            END
-          ) AS m
-        ) AS team_members
-      FROM public.event_winners w
-      LEFT JOIN public.registrations r ON w.registration_id = r.id;
-    $fn$;
+              FROM jsonb_array_elements(
+                CASE
+                  WHEN jsonb_typeof(r.team_members) = 'array' THEN r.team_members
+                  ELSE '[]'::jsonb
+                END
+              ) AS m
+            ) AS team_members
+          FROM public.event_winners w
+          LEFT JOIN public.registrations r ON w.registration_id::text = r.id::text;
+        $fn$;
+      $ddl$,
+      coalesce(v_id_type, 'bigint'),
+      coalesce(v_event_id_type, 'text'),
+      coalesce(v_reg_id_type, 'text'),
+      coalesce(v_pos_type, 'integer'),
+      coalesce(v_name_type, 'text'),
+      coalesce(v_cat_type, 'text'),
+      coalesce(v_year_type, 'text'),
+      coalesce(v_photo_type, 'text'),
+      coalesce(v_created_type, 'timestamptz'),
+      coalesce(v_reg_name_type, 'text')
+    );
 
     REVOKE ALL ON FUNCTION public.get_public_event_winners() FROM PUBLIC;
     GRANT EXECUTE ON FUNCTION public.get_public_event_winners() TO anon, authenticated, service_role;
