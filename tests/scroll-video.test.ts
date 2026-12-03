@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createScrollVideoController, VIDEO_SCROLL_END, videoTimeForProgress } from '../src/components/cinematic/scrollVideo';
+import { AUTOPLAY_STALL_MS, createAutoplayVideoController, createScrollVideoController, VIDEO_SCROLL_END, videoTimeForProgress } from '../src/components/cinematic/scrollVideo';
 let frames: Map<number, FrameRequestCallback>, nextId: number;
 let hidden = false;
 class FakeVideo extends EventTarget {
-  duration = 21.75; readyState = 2; seeking = false; paused = true; muted = false; playsInline = false; loop = true;
+  duration = 21.75; readyState = 2; seeking = false; paused = true; muted = false; playsInline = false; loop = true; autoplay = true; ended = false;
   writes: number[] = []; time = 0; buffered = { length: 1, end: () => 10 };
+  playResult: Promise<void> | (() => Promise<void>) = Promise.resolve();
   pause = vi.fn(() => { this.paused = true; });
+  play = vi.fn(() => {
+    this.paused = false;
+    return typeof this.playResult === 'function' ? this.playResult() : this.playResult;
+  });
   get currentTime() { return this.time; }
   set currentTime(value: number) { this.time = value; this.writes.push(value); this.seeking = true; }
   decoded() { this.seeking = false; this.dispatchEvent(new Event('seeked')); }
@@ -103,5 +108,79 @@ it('uses fastSeek on rapid swipes (>0.25s) when available and skips sub-frame (<
   const fineProgress = .35 + (0.12 / video.duration) * VIDEO_SCROLL_END;
   controller.seek(fineProgress); flush();
   expect(video.writes).toEqual([videoTimeForProgress(fineProgress, video.duration)]);
+  controller.dispose();
+});
+
+it('autoplays forward, emits progress without writing currentTime, and handles NotAllowedError / stalls', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const video = new FakeVideo();
+  video.duration = 10;
+  const callbacks = {
+    onReady: vi.fn(),
+    onBuffer: vi.fn(),
+    onProgress: vi.fn(),
+    onEnded: vi.fn(),
+    onBuffering: vi.fn(),
+    onBlocked: vi.fn(),
+    onFailure: vi.fn(),
+  };
+
+  const controller = createAutoplayVideoController(video as unknown as HTMLVideoElement, callbacks);
+  expect(callbacks.onReady).toHaveBeenCalledTimes(1);
+  expect(video.muted).toBe(true);
+  expect(video.playsInline).toBe(true);
+  expect(video.autoplay).toBe(false);
+  expect(video.play).not.toHaveBeenCalled();
+
+  controller.play();
+  expect(video.play).toHaveBeenCalledTimes(1);
+  expect(video.writes).toEqual([]);
+
+  video.time = 5;
+  flush();
+  expect(callbacks.onProgress).toHaveBeenLastCalledWith(expect.closeTo(5 / (10 - 1 / 24), 2), 5, expect.closeTo(10 - 1 / 24, 2));
+
+  // Hidden tab pauses playback and resumes on return.
+  hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(video.pause).toHaveBeenCalled();
+  hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(video.play).toHaveBeenCalledTimes(2);
+
+  // Blocked autoplay notifies onBlocked cleanly without failing.
+  video.playResult = () => Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }));
+  controller.play();
+  await Promise.resolve();
+  expect(callbacks.onBlocked).toHaveBeenCalledTimes(1);
+  expect(callbacks.onFailure).not.toHaveBeenCalled();
+
+  // Resuming after block and stalling past AUTOPLAY_STALL_MS triggers recovery failure.
+  video.playResult = Promise.resolve();
+  controller.play();
+  vi.advanceTimersByTime(AUTOPLAY_STALL_MS + 100);
+  expect(callbacks.onFailure).toHaveBeenCalledTimes(1);
+
+  controller.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('completes autoplay cleanly when reaching cutoff or ended event', () => {
+  const video = new FakeVideo();
+  video.duration = 17.79;
+  const callbacks = {
+    onReady: vi.fn(),
+    onBuffer: vi.fn(),
+    onProgress: vi.fn(),
+    onEnded: vi.fn(),
+    onFailure: vi.fn(),
+    cutoff: 17.75,
+  };
+  const controller = createAutoplayVideoController(video as unknown as HTMLVideoElement, callbacks);
+  controller.play();
+  video.time = 17.72;
+  flush();
+  expect(callbacks.onProgress).toHaveBeenLastCalledWith(1, 17.75, 17.75);
+  expect(callbacks.onEnded).toHaveBeenCalledTimes(1);
   controller.dispose();
 });

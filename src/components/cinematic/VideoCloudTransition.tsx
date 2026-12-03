@@ -58,6 +58,7 @@ export default function VideoCloudTransition({ video, progress, mobile, onReady,
       frame = requestAnimationFrame(tick);
     };
     const render = () => {
+      if (!ready && progress.current >= .475) sample();
       draw();
       if (!frame && tiles.length && progress.current > .475 && progress.current < .655 && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(tick); }
     };
@@ -87,11 +88,13 @@ export default function VideoCloudTransition({ video, progress, mobile, onReady,
     const visibility = () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0; } else render(); };
     registerDraw(render);
     film.addEventListener('seeked', sample); film.addEventListener('loadeddata', sample);
+    film.addEventListener('timeupdate', sample); film.addEventListener('ended', sample);
     window.addEventListener('resize', resize); document.addEventListener('visibilitychange', visibility);
     resize(); sample();
     return () => {
       disposed = true; cancelAnimationFrame(frame); tiles = []; registerDraw(null);
       film.removeEventListener('seeked', sample); film.removeEventListener('loadeddata', sample);
+      film.removeEventListener('timeupdate', sample); film.removeEventListener('ended', sample);
       window.removeEventListener('resize', resize); document.removeEventListener('visibilitychange', visibility);
       surface.width = surface.height = 1;
     };
