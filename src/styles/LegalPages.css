@@ -52,10 +52,12 @@
   text-transform: uppercase;
 }
 
-.legal-page__header h1 {
+.legal-page__header h1,
+body.theme-spiderman:not([data-festival-scope='staff']) .legal-page__header h1 {
   margin: 0 0 12px;
   color: #f4efd9;
   font-family: 'Playfair Display', Georgia, serif;
+  font-style: normal;
   font-size: clamp(2rem, 4.4vw, 3.1rem);
   font-weight: 700;
   line-height: 1.15;
@@ -136,10 +138,12 @@
   background: rgba(9, 24, 16, 0.72);
 }
 
-.legal-section h2 {
+.legal-section h2,
+body.theme-spiderman:not([data-festival-scope='staff']) .legal-section h2 {
   margin: 0 0 12px;
   color: #ecdcac;
   font-family: 'Playfair Display', Georgia, serif;
+  font-style: normal;
   font-size: 1.4rem;
   font-weight: 600;
 }

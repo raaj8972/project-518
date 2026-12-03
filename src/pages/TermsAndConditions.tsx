@@ -17,9 +17,11 @@ export const TermsAndConditions: React.FC<{ focusSection?: 'refund' }> = ({ focu
   const isRefundView = focusSection === 'refund' || pathname === '/refund-policy' || hash === '#refund-policy';
 
   useEffect(() => {
-    if (isRefundView) {
+    if (!isRefundView) return;
+    const raf = requestAnimationFrame(() => {
       document.getElementById('refund-policy')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    });
+    return () => cancelAnimationFrame(raf);
   }, [isRefundView]);
 
   return (

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrivacyPolicy } from '../src/pages/PrivacyPolicy';
 import { TermsAndConditions } from '../src/pages/TermsAndConditions';
@@ -202,11 +202,11 @@ describe('Legal & Privacy Compliance', () => {
     expect(host.querySelector('.sd-footer a[href="/terms"]')).toBeTruthy();
   });
 
-  it('requires unticked consent checkbox before Google sign-in on StudentLogin', async () => {
+  it('shows non-blocking Privacy & Terms links on StudentLogin so existing accounts sign in smoothly', async () => {
     await renderNode(<StudentLogin />, '/student/login');
-    const checkboxes = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-    expect(checkboxes.length).toBeGreaterThan(0);
-    expect(checkboxes.every((c) => c.checked === false)).toBe(true);
+    expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+    expect(host.querySelector('a[href="/privacy-policy"]')).toBeTruthy();
+    expect(host.querySelector('a[href="/terms"]')).toBeTruthy();
 
     const googleBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       b.textContent?.includes('LOGIN WITH GOOGLE'),
@@ -214,15 +214,53 @@ describe('Legal & Privacy Compliance', () => {
     await act(async () => {
       googleBtn.click();
     });
-    expect(mocks.signInWithGoogle).not.toHaveBeenCalled();
+    expect(mocks.signInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+
+  it('navigates cleanly across Footer, StudentLogin, PrivacyPolicy, Terms, RefundPolicy, and Back to RICORRENZA links', async () => {
+    function RouteProbe() {
+      const loc = useLocation();
+      return <output data-testid="loc">{loc.pathname}</output>;
+    }
 
     await act(async () => {
-      checkboxes.forEach((box) => box.click());
+      root.render(
+        <MemoryRouter initialEntries={['/student/login']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <RouteProbe />
+          <Routes>
+            <Route path="/" element={<Footer />} />
+            <Route path="/student/login" element={<StudentLogin />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+            <Route path="/terms" element={<TermsAndConditions />} />
+            <Route path="/refund-policy" element={<TermsAndConditions focusSection="refund" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
     });
+
     await act(async () => {
-      googleBtn.click();
+      host.querySelector<HTMLAnchorElement>('a[href="/privacy-policy"]')!.click();
     });
-    expect(mocks.signInWithGoogle).toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="loc"]')?.textContent).toBe('/privacy-policy');
+    expect(host.querySelector('h1')?.textContent).toContain('Privacy Policy');
+
+    await act(async () => {
+      host.querySelector<HTMLAnchorElement>('.legal-page__nav a[href="/terms"]')!.click();
+    });
+    expect(host.querySelector('[data-testid="loc"]')?.textContent).toBe('/terms');
+    expect(host.querySelector('h1')?.textContent).toContain('Terms & Conditions');
+
+    await act(async () => {
+      host.querySelector<HTMLAnchorElement>('.legal-page__back')!.click();
+    });
+    expect(host.querySelector('[data-testid="loc"]')?.textContent).toBe('/');
+    expect(host.querySelector('a[href="/refund-policy"]')).toBeTruthy();
+
+    await act(async () => {
+      host.querySelector<HTMLAnchorElement>('a[href="/refund-policy"]')!.click();
+    });
+    expect(host.querySelector('[data-testid="loc"]')?.textContent).toBe('/refund-policy');
+    expect(host.textContent).toContain('Refund & Cancellation Policy');
   });
 
   it('gates PaymentStep UTR submission behind unticked no-refund & festival data consent', async () => {

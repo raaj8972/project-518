@@ -137,10 +137,18 @@ const AppShell: React.FC = () => {
 
 
 
+  const prevPathname = React.useRef(location.pathname);
   useEffect(() => {
     document.body.style.overflow = '';
     document.body.classList.remove('dg-scroll-lock');
-  }, [location.pathname]);
+    if (prevPathname.current !== location.pathname) {
+      prevPathname.current = location.pathname;
+      if (!location.hash) {
+        window.dispatchEvent(new CustomEvent('rico:scroll-to', { detail: { top: 0 } }));
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
+    }
+  }, [location.pathname, location.hash]);
 
   const gateActive = useMemo(() => {
     if (core.siteSettings?.site_closed) return true;
@@ -157,6 +165,7 @@ const AppShell: React.FC = () => {
                                location.pathname.startsWith('/student/reset-password');
   const isDashboardRoute = location.pathname.startsWith('/dashboard');
   const isStaffRoute = ['/coordinator', '/cr/', '/security-', '/sports-admin', '/forgot-password', '/reset-password', '/master-node-access'].some(path => location.pathname.startsWith(path));
+  const isLegalRoute = ['/privacy-policy', '/privacy', '/terms', '/terms-and-conditions', '/refund-policy'].includes(location.pathname.toLowerCase());
 
   const landingPath = pendingLandingPath(location.pathname, (core.siteSettings as any)?.default_landing_page, isAdminOrOwner);
   useEffect(() => {
@@ -229,7 +238,7 @@ const AppShell: React.FC = () => {
 
         
         <main id="main-content" className={`relative${!isPortalRoute(location.pathname) ? ' festival-public-content' : ''}`}>
-          {(!core.isLoaded && !isStaffRoute && !isAdminRoute && !isLoginRoute && !isStudentLoginRoute && !isDashboardRoute) || landingPath ? (theme === 'spiderman' ? <FestivalLoadingPreview /> : null) : gateActive && !isStaffRoute && !isAdminRoute && !isLoginRoute && !isStudentLoginRoute && !isDashboardRoute && !isAdminOrOwner ? (
+          {(!core.isLoaded && !isStaffRoute && !isAdminRoute && !isLoginRoute && !isStudentLoginRoute && !isDashboardRoute && !isLegalRoute) || landingPath ? (theme === 'spiderman' ? <FestivalLoadingPreview /> : null) : gateActive && !isStaffRoute && !isAdminRoute && !isLoginRoute && !isStudentLoginRoute && !isDashboardRoute && !isLegalRoute && !isAdminOrOwner ? (
             <React.Suspense fallback={<div className="min-h-screen" />}><ComingSoon /></React.Suspense>
           ) : (
             <Outlet />

@@ -268,7 +268,7 @@ const DashboardLayout: React.FC = () => {
   // Profile Completion Gate
   if (!isProfileComplete && !setupHelp) {
     content = (
-      <div className="student-festival min-h-[100dvh] neu-bg flex items-center justify-center px-4 relative overflow-hidden">
+      <div className="student-festival min-h-[100dvh] neu-bg flex items-center justify-center px-4 py-8 relative overflow-x-hidden overflow-y-auto">
         <div className="absolute top-1/4 -left-32 w-96 h-96 bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
         <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-violet-800/10 rounded-full blur-[120px] pointer-events-none" />
         
@@ -330,7 +330,7 @@ const DashboardLayout: React.FC = () => {
   } else if (!isApproved && !setupHelp) {
     // Verification Pending Gate
     content = (
-      <div className="student-festival min-h-[100dvh] neu-bg flex items-center justify-center px-4 relative overflow-hidden">
+      <div className="student-festival min-h-[100dvh] neu-bg flex items-center justify-center px-4 py-8 relative overflow-x-hidden overflow-y-auto">
         <div className="absolute top-1/3 -left-32 w-96 h-96 bg-violet-600/8 rounded-full blur-[120px] pointer-events-none" />
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-md w-full z-10">
           <div className="neu-card p-10 rounded-3xl text-center">
