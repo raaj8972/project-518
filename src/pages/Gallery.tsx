@@ -1,5 +1,3 @@
-import { galleryImageUrl } from '../../shared/galleryMedia';
-import { SITE_FEATURES, isSportsContent } from '../constants/siteFeatures';
 import React, { useEffect, useMemo } from 'react';
 import { useData } from '../context/DataContext';
 import { NetflixGallery } from '../components/gallery/NetflixGallery';
@@ -35,7 +33,7 @@ const AlternatingIcon = ({ icons, intervalMs, className }: { icons: string[], in
 
 const CulturalAnimated = () => (
   <div className="w-full h-full bg-gradient-to-br from-[#2a0845] to-[#6441A5] relative overflow-hidden flex items-center justify-center">
-    <div className="absolute inset-0 opacity-30 mix-blend-screen bg-[url('/noise.svg')]"></div>
+    <div className="absolute inset-0 opacity-30 mix-blend-screen bg-[url('/noise.png')]"></div>
     <div className="absolute w-[180%] h-[180%] bg-pink-500/30 blur-3xl rounded-full animate-spin-slow"></div>
     <div className="relative z-10 flex items-center justify-center text-4xl md:text-5xl">
       <AlternatingIcon icons={['🎭', '💃', '🎤', '🎸', '🥁', '🎆']} intervalMs={1500} />
@@ -70,11 +68,11 @@ const ProfileSelection = ({ onSelect }: { onSelect: (category: string | null) =>
       component: <CulturalAnimated />,
       colorClass: 'text-fuchsia-300 group-hover:text-fuchsia-400 group-hover:drop-shadow-[0_0_12px_rgba(232,121,249,0.9)]'
     },
-    ...(SITE_FEATURES.sports ? [{
+    {
       name: 'Sports',
       component: <SportsAnimated />,
       colorClass: 'text-emerald-300 group-hover:text-emerald-400 group-hover:drop-shadow-[0_0_12px_rgba(52,211,153,0.9)]'
-    }] : []),
+    },
     {
       name: 'Academic',
       component: <AcademicAnimated />,
@@ -128,7 +126,7 @@ const ProfileSelection = ({ onSelect }: { onSelect: (category: string | null) =>
 };
 
 export const Gallery: React.FC = () => {
-  const { galleryImages, galleryLoading: loading, galleryError, sanitizeUrl, loadGalleryImages } = useData() as any;
+  const { galleryImages, loading, sanitizeUrl, loadGalleryImages } = useData() as any;
   const [selectedCategory, setSelectedCategory] = React.useState<string | null | undefined>(undefined);
 
   useEffect(() => {
@@ -137,7 +135,7 @@ export const Gallery: React.FC = () => {
 
   // Memoized filtered images
   const filteredImages = useMemo(() => {
-    return galleryImages.filter((img: any) => img.src && img.src.trim() !== '' && (SITE_FEATURES.sports || !isSportsContent(img.category)));
+    return galleryImages.filter((img: any) => img.src && img.src.trim() !== '');
   }, [galleryImages]);
 
   // Format images for NetflixGallery
@@ -162,7 +160,7 @@ export const Gallery: React.FC = () => {
     return { 
       id: img.id,
       src: s, 
-      thumbnail: galleryImageUrl(img.src, 640),
+      thumbnail: getOptimized(s),
       optimizedSrc: getOptimized(s),
       alt: (img.title as string) || '',
       category: img.category,
@@ -187,7 +185,6 @@ export const Gallery: React.FC = () => {
         canonical="https://ricorrenza.fun/gallery" 
       />
 
-      {galleryError && <div className="mx-auto my-6 max-w-xl rounded-lg border border-amber-300/30 p-5 text-amber-100" role="alert"><p>{galleryError}</p><button type="button" onClick={() => void loadGalleryImages(true)}>Try again</button></div>}
       {loading && (
         <div className="flex-1 flex items-center justify-center">
           <div className="flex flex-col items-center gap-4">
