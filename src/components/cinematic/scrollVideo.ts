@@ -31,9 +31,18 @@ export function createScrollVideoController(video: HTMLVideoElement, callbacks: 
     if (disposed || failed || document.hidden || video.readyState < 1 || video.seeking) return;
     const duration = callbacks.cutoff ? Math.min(video.duration, callbacks.cutoff + 1 / 24) : video.duration;
     const target = videoTimeForProgress(progress, duration);
-    if (Math.abs(video.currentTime - target) < 1 / 48) return;
+    const delta = Math.abs(video.currentTime - target);
+    // Avoid redundant decoder pipeline flushes for sub-frame jitter on 24fps sources.
+    if (delta < 1 / 24) return;
     beginSeek();
-    try { video.currentTime = target; } catch { /* The seek deadline also covers unavailable ranges. */ }
+    try {
+      const fastSeek = (video as HTMLVideoElement & { fastSeek?: (time: number) => void }).fastSeek;
+      if (delta > 0.25 && typeof fastSeek === 'function') {
+        fastSeek.call(video, target);
+      } else {
+        video.currentTime = target;
+      }
+    } catch { /* The seek deadline also covers unavailable ranges. */ }
   };
   const schedule = () => { if (!disposed && !failed && !frame && !document.hidden) frame = requestAnimationFrame(flush); };
   const decoded = () => {

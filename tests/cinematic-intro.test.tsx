@@ -142,9 +142,13 @@ it('holds the cloud ending before revealing the same live Home, including on a f
   expect(host.querySelector('a[href="/events"]')?.textContent).toBe('Explore Events');
   expect(host.querySelector('a[href="/schedule"]')?.textContent).toBe('View Schedule');
   expect(mounts).toBe(1); expect(unmounts).toBe(0);
-  await progressTo(.3);
-  expect(page.inert).toBe(true); expect(mocks.seek).toHaveBeenLastCalledWith(.3);
-  expect(host.querySelector<HTMLElement>('[data-cinematic-overlay]')!.style.visibility).toBe('visible');
+  // Once Home is revealed, the intro runway/overlay unmount so scrolling up never brings the video back.
+  expect(host.querySelector('[data-cinematic-overlay]')).toBeNull();
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('.cinematic-runway')).toBeNull();
+  expect(mocks.kill).toHaveBeenCalledTimes(1);
+  expect(mocks.dispose).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[data-intro-bypass]')?.getAttribute('data-intro-bypass')).toBe('completed');
   expect(host.querySelector('h1')).toBe(title);
 });
 
@@ -369,21 +373,23 @@ it('defaults to the film and cloud handoff with the portal chapter preserved but
   expect(page.inert).toBe(true);
   await tick(CLOUD_HOLD_MS); await progressTo(1); await tick(HOME_FADE_MS);
   expect(page.inert).toBe(false);
-  expect(host.querySelector<HTMLElement>('[data-cinematic-overlay]')!.style.visibility).toBe('hidden');
+  expect(host.querySelector('[data-cinematic-overlay]')).toBeNull();
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('[data-intro-bypass]')?.getAttribute('data-intro-bypass')).toBe('completed');
   expect(host.querySelector('h1')).toBe(title); expect(mounts).toBe(1); expect(unmounts).toBe(0);
   expect(host.querySelector('[data-scene]')).toBeNull();
 });
 
-it('reverses the video-only handoff without mounting the paused 3D chapter', async () => {
+it('reverses the video-only handoff before entering Home without mounting the paused 3D chapter, and stops video after Home is entered', async () => {
   await act(async () => root.render(<CinematicHome><ExistingHome /></CinematicHome>));
-  await cloudLoaded(); await progressTo(1); await tick(CLOUD_HOLD_MS); await progressTo(1); await tick(HOME_FADE_MS);
-  await progressTo(.4);
+  await cloudLoaded(); await progressTo(.6); await progressTo(.4);
   expect(host.querySelector<HTMLElement>('[data-cinematic-homepage]')!.inert).toBe(true);
   expect(host.querySelector<HTMLElement>('[data-cinematic-overlay]')!.style.visibility).toBe('visible');
   expect(mocks.seek).toHaveBeenLastCalledWith(.4 * .65);
   expect(host.querySelector('[data-scene]')).toBeNull();
-  await act(async () => host.querySelector<HTMLButtonElement>('.cinematic-skip')!.click());
+  await progressTo(1); await tick(CLOUD_HOLD_MS); await progressTo(1); await tick(HOME_FADE_MS);
   expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('[data-cinematic-overlay]')).toBeNull();
   expect(host.querySelector<HTMLElement>('[data-cinematic-homepage]')!.inert).toBe(false);
 });
 
@@ -402,7 +408,7 @@ it('holds the clouds until the actual homepage island is ready instead of reveal
   expect(window.scrollTo).toHaveBeenLastCalledWith({top: 4800 * (.58 / .65), behavior:'instant'});
   await act(async () => host.querySelector<HTMLButtonElement>('[data-campus-ready]')!.click());
   await progressTo(1); await tick(HOME_FADE_MS);
-  expect(film.style.visibility).toBe('hidden'); expect(home.inert).toBe(false);
+  expect(host.querySelector('[data-cinematic-overlay]')).toBeNull(); expect(home.inert).toBe(false);
   expect(mocks.create).toHaveBeenCalledOnce(); expect(mounts).toBe(1);
   expect(host.querySelector('[data-scene]')).toBeNull();
 });

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RegistrationModal } from '../src/components/RegistrationModal';
 
@@ -11,8 +12,7 @@ vi.mock('../src/context/DataContext', () => ({ useData: () => ({ events: [mocks.
 vi.mock('../src/context/StudentAuthContext', () => ({ useStudentAuth: () => mocks.student }));
 vi.mock('../src/lib/dualDb', () => ({ dualRead: async () => ({ data: [] }) }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: (table: string) => {
-  let fields = '';
-  return { select(value: string) { fields = value; return this; }, eq() { return this; }, insert: mocks.invite, then(resolve: any) { resolve({ data: table === 'student_groups' ? mocks.groups : table === 'student_group_members' && fields.includes('profile:') ? mocks.members : [] }); } };
+  return { select() { return this; }, eq() { return this; }, in() { return this; }, insert: mocks.invite, then(resolve: any) { resolve({ data: table === 'student_groups' ? mocks.groups : table === 'student_group_members' ? mocks.members : [] }); } };
 } } }));
 vi.mock('../src/components/PaymentStep', () => ({ PaymentStep: () => <p data-payment>Payment confirmation</p> }));
 vi.mock('canvas-confetti', () => ({ default: vi.fn() }));
@@ -25,10 +25,20 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-const render = async () => act(async () => root.render(<RegistrationModal isOpen onClose={() => {}} eventId={9} eventTitle="Med Quiz" />));
-it('keeps the existing profile-prefilled registration connected to the new modal', async () => {
+const render = async () => act(async () => root.render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RegistrationModal isOpen onClose={() => {}} eventId={9} eventTitle="Med Quiz" /></MemoryRouter>));
+const tickConsent = async () => {
+  const box = document.querySelector('.arena-registration-panel input[type="checkbox"]') as HTMLInputElement;
+  expect(box).toBeTruthy();
+  if (!box.checked) await act(async () => { box.click(); });
+};
+it('keeps the existing profile-prefilled registration connected to the new modal and requires consent first', async () => {
   await render();
   expect(document.querySelector('.arena-registration-panel')?.getAttribute('aria-labelledby')).toBeTruthy();
+  expect((document.querySelector('.arena-registration-panel input[type="checkbox"]') as HTMLInputElement).checked).toBe(false);
+  await act(async () => (document.querySelector('[data-arena-submit]') as HTMLButtonElement).click());
+  expect(mocks.open).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('consent');
+  await tickConsent();
   await act(async () => (document.querySelector('[data-arena-submit]') as HTMLButtonElement).click());
   expect(mocks.add).not.toHaveBeenCalled();
   expect(mocks.cart).toHaveBeenCalledWith(expect.objectContaining({id:'9',isTeam:false,title:'Med Quiz'}));
@@ -51,6 +61,7 @@ it('loads a saved team without writing entries, then opens team checkout for cur
   expect(mocks.add).not.toHaveBeenCalled();
   expect(mocks.invite).not.toHaveBeenCalled();
   expect(document.querySelector('.arena-registration-panel')?.textContent).toContain('Stage Crew');
+  await tickConsent();
   await act(async () => (document.querySelector('[data-arena-submit]') as HTMLButtonElement).click());
   expect(mocks.add).not.toHaveBeenCalled();
   expect(mocks.cart).toHaveBeenCalledWith(expect.objectContaining({ id: '9', team_id: 'group-1', isTeam: true, payment_amount: 350 }));
@@ -59,4 +70,4 @@ it('loads a saved team without writing entries, then opens team checkout for cur
 });
 
 
-it('defers schedule and payment checks to checkout without writing an unpaid entry',async()=>{mocks.event.time='10:00 AM - 12:00 PM';mocks.event.payment_enabled=true;mocks.event.payment_amount=100;await render();await act(async()=>(document.querySelector('[data-arena-submit]') as HTMLButtonElement).click());expect(mocks.add).not.toHaveBeenCalled();expect(mocks.schedule).not.toHaveBeenCalled();expect(mocks.cart).toHaveBeenCalledWith(expect.objectContaining({isTeam:false,payment_amount:100}));expect(mocks.open).toHaveBeenCalledOnce();});
+it('defers schedule and payment checks to checkout without writing an unpaid entry',async()=>{mocks.event.time='10:00 AM - 12:00 PM';mocks.event.payment_enabled=true;mocks.event.payment_amount=100;await render();await tickConsent();await act(async()=>(document.querySelector('[data-arena-submit]') as HTMLButtonElement).click());expect(mocks.add).not.toHaveBeenCalled();expect(mocks.schedule).not.toHaveBeenCalled();expect(mocks.cart).toHaveBeenCalledWith(expect.objectContaining({isTeam:false,payment_amount:100}));expect(mocks.open).toHaveBeenCalledOnce();});

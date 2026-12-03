@@ -181,9 +181,10 @@
 .sd-invite-banner strong { font-weight: 550; }
 .sd-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #af7c4a; color: #ecd0a9; background: #8e62241c; padding: 14px 18px; border-radius: 10px; margin-bottom: 22px; font-size: 12px; }
 .sd-error button,.sd-text-button { background: none; border: none; text-decoration: underline; color: inherit; font-size: 12px; padding: 5px; }
-.sd-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 42px; border-top: 1px solid var(--sd-line); padding-top: 20px; font-size: 9px; color: #8da18e; }
+.sd-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 42px; border-top: 1px solid var(--sd-line); padding-top: 20px; font-size: 9px; color: #8da18e; }
 .sd-footer > span { letter-spacing: .1em; }
-.sd-footer a { display: inline-flex; gap: 5px; align-items: center; }
+.sd-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.sd-footer a { display: inline-flex; gap: 5px; align-items: center; min-height: 36px; }
 .sd-footer svg { width: 11px; }
 .sd-mobile-nav,.sd-menu-trigger { display: none; }
 .sd-menu { width: min(420px,calc(100% - 24px)); max-height: calc(100dvh - 40px); margin: auto; padding: 24px; background: #101e17; color: var(--sd-text); border: 1px solid #3d503b; border-radius: 18px; }

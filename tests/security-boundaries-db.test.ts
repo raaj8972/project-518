@@ -57,6 +57,7 @@ beforeAll(async()=>{
  if (!session) throw new Error('Missing current portal session helper');
  await db.exec(session[0]);
  await db.exec(await readFile(new URL('../supabase/migrations/20261122000000_restore_portal_session_guards.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261203120000_privacy_and_pii_hardening.sql',import.meta.url),'utf8'));
 
 },20000);
 afterAll(()=>db.close());
@@ -94,13 +95,13 @@ it('scopes coordinator reads to their signed event and preserves owner access',a
  await as('authenticated',owner);expect((await db.query('SELECT id FROM profiles')).rows).toHaveLength(2);
  expect((await db.query('SELECT * FROM security_settings')).rows).toHaveLength(1);
 });
-it('allows checkout contact reads only for accepted members of a shared group',async()=>{
+it('blocks private profile reads even for accepted members of a shared group',async()=>{
  await as('service_role');
  await db.query('INSERT INTO student_groups VALUES($1,$2)',['00000000-0000-0000-0000-000000000010',student]);
  await db.query("INSERT INTO student_group_members VALUES($1,$2,'pending')",['00000000-0000-0000-0000-000000000010',other]);
  await as('authenticated',student);expect((await db.query('SELECT id FROM profiles')).rows).toHaveLength(1);
  await as('service_role');await db.exec("UPDATE student_group_members SET status='accepted'");
- await as('authenticated',student);expect((await db.query('SELECT id FROM profiles')).rows).toHaveLength(2);
+ await as('authenticated',student);expect((await db.query('SELECT id FROM profiles')).rows).toHaveLength(1);
  await as('service_role');await db.exec('DELETE FROM student_group_members; DELETE FROM student_groups;');
 });
 it('enforces verified native MFA and explicit session revocation on direct REST-equivalent reads',async()=>{
@@ -145,6 +146,7 @@ it('can be rerun without dropping records or duplicating policies',async()=>{
  if (!session) throw new Error('Missing current portal session helper');
  await db.exec(session[0]);
  await db.exec(await readFile(new URL('../supabase/migrations/20261122000000_restore_portal_session_guards.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261203120000_privacy_and_pii_hardening.sql',import.meta.url),'utf8'));
 
  expect((await db.query('SELECT count(*)::integer total FROM profiles')).rows[0].total).toBe(2);
  expect((await db.query('SELECT count(*)::integer total FROM registrations')).rows[0].total).toBe(2);

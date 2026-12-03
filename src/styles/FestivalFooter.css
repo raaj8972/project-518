@@ -16,7 +16,10 @@ body.theme-spiderman:not([data-festival-scope='staff']) footer.festival-footer {
 .festival-footer__events-link svg { width: 17px; height: 17px; transition: transform .25s; }
 .festival-footer__events-link:hover { border-color: #cfcb88; background: #1a352380; }
 .festival-footer__events-link:hover svg { transform: translateX(3px); }
-.festival-footer__grid { display: grid; grid-template-columns: 1.5fr .75fr .8fr 1fr; gap: clamp(25px, 4vw, 68px); padding: 43px 0 45px; }
+.festival-footer__grid { display: grid; grid-template-columns: 1.35fr .65fr .75fr .85fr .9fr; gap: clamp(22px, 3.4vw, 54px); padding: 43px 0 45px; }
+.festival-footer__email { color: #b7c9aa; text-decoration: underline; text-underline-offset: 2px; }
+.festival-footer__email:hover { color: #e8d598; }
+.festival-footer__legal-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .festival-footer__grid > * { min-width: 0; }
 .festival-footer__brand { display: inline-flex; align-items: center; gap: 14px; color: #ecdcac; text-decoration: none; }
 .festival-footer__brand > img { width: 42px; height: 48px; object-fit: contain; }
@@ -54,7 +57,8 @@ body.theme-spiderman:not([data-festival-scope='staff']) .festival-footer__grid h
 .festival-footer__top > svg { padding: 6px; width: 28px; height: 28px; border: 1px solid #a38b4955; border-radius: 50%; }
 .festival-footer a:focus-visible { outline: 2px solid #e0cf96; outline-offset: 5px; }
 @media (max-width: 900px) {
-  .festival-footer__grid { grid-template-columns: 1.3fr 1fr 1fr; gap: 30px; }
+  .festival-footer__grid { grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+  .festival-footer__identity { grid-column: 1 / -1; padding-bottom: 20px; border-bottom: 1px solid #b19a542b; }
   .festival-footer__connect { grid-column: 1 / -1; border-top: 1px solid #b19a542b; padding-top: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 25px; }
   body .festival-footer__connect h2, body.theme-spiderman:not([data-festival-scope='staff']) .festival-footer__connect h2 { margin: 0; }
   .festival-footer__connect > p { margin: 0; }

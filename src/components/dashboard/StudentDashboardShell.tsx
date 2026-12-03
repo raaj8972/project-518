@@ -143,8 +143,12 @@ export default function StudentDashboardShell({ studentId, profile, xpData, pend
             <span>
               {BRAND_NAME} {BRAND_YEAR}
             </span>
-            <NavLink to="/dashboard/messages">Need a hand? Talk to the team <ArrowTopRightIcon />
-            </NavLink>
+            <div className="sd-footer-links">
+              <NavLink to="/privacy-policy">Privacy Policy</NavLink>
+              <NavLink to="/terms">Terms &amp; No-Refund</NavLink>
+              <NavLink to="/dashboard/messages">Need a hand? Talk to the team <ArrowTopRightIcon />
+              </NavLink>
+            </div>
           </footer>
         </main>
       </div>

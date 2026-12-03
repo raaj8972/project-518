@@ -4,6 +4,7 @@ import { useData } from '../context/DataContext';
 import { useStudentAuth } from '../context/StudentAuthContext';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { BRAND_NAME_WITH_YEAR } from '../constants/brand';
+import { LegalConsentNotice } from './LegalConsentNotice';
 
 interface AuditionModalProps {
   isOpen: boolean;
@@ -40,6 +41,7 @@ export const AuditionModal: React.FC<AuditionModalProps> = ({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [auditionId, setAuditionId] = useState('');
   const [errors, setErrors] = useState<any>({});
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [glitchActive, setGlitchActive] = useState(false);
   const sparkVectors = useMemo(() => {
     if (!isSubmitted) return [] as Array<{ tx: number; ty: number; delay: number }>;
@@ -81,14 +83,17 @@ export const AuditionModal: React.FC<AuditionModalProps> = ({
   // Auto-fill from profile when opening
   useEffect(() => {
     if (isOpen && user) {
-       setFormData(prev => ({
-         ...prev,
-         full_name: prev.full_name || profile?.full_name || '',
-         email: prev.email || user.email || '',
-         phone: prev.phone || profile?.phone || ''
-       }));
+      setFormData(prev => {
+        const full_name = prev.full_name || profile?.full_name || '';
+        const email = prev.email || user.email || '';
+        const phone = prev.phone || profile?.phone || '';
+        if (full_name === prev.full_name && email === prev.email && phone === prev.phone) {
+          return prev;
+        }
+        return { ...prev, full_name, email, phone };
+      });
     }
-  }, [isOpen, user, profile, setFormData]);
+  }, [isOpen, user, profile]);
 
   // Modal state side effects (Body class for navbar suppression)
   useEffect(() => {
@@ -96,6 +101,7 @@ export const AuditionModal: React.FC<AuditionModalProps> = ({
       document.body.classList.add('modal-open');
     } else {
       document.body.classList.remove('modal-open');
+      setConsentAccepted(false);
     }
     return () => document.body.classList.remove('modal-open');
   }, [isOpen]);
@@ -136,6 +142,10 @@ export const AuditionModal: React.FC<AuditionModalProps> = ({
 
     if (formData.portfolio_link && !/^https?:\/\/.+/.test(formData.portfolio_link)) {
       newErrors.portfolio_link = 'Please enter a valid URL (starting with http:// or https://)';
+    }
+
+    if (!consentAccepted) {
+      newErrors.consent = 'Please tick the festival data consent box before submitting your audition.';
     }
 
     setErrors(newErrors);
@@ -453,6 +463,19 @@ export const AuditionModal: React.FC<AuditionModalProps> = ({
               </div>
 
 
+
+              <LegalConsentNotice
+                variant="cyber"
+                checked={consentAccepted}
+                onChange={(next) => {
+                  setConsentAccepted(next);
+                  if (next) {
+                    setErrors((prev: any) => ({ ...prev, consent: undefined }));
+                  }
+                }}
+                error={errors.consent || null}
+                purposeNote="Audition contact details (name, email, phone, and portfolio link) are used strictly for RICORRENZA Homebound audition evaluation and college fest scheduling — never shared externally."
+              />
 
               {/* Submit Button */}
               <div className="pt-4 border-t border-cyan-500/30">

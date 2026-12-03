@@ -21,7 +21,7 @@ const RicoStarTicker: React.FC = () => {
       .channel('ticker-hearts')
       .on('postgres_changes' as any, { event: 'INSERT', table: 'profile_likes' }, async (payload: any) => {
         const { data: profile } = await supabase
-          .from('profiles')
+          .from('public_profiles')
           .select('full_name')
           .eq('id', payload.new.receiver_id)
           .single();
@@ -44,7 +44,7 @@ const RicoStarTicker: React.FC = () => {
       .on('postgres_changes' as any, { event: 'UPDATE', table: 'student_xp' }, async (payload: any) => {
         if (payload.new.xp_total > payload.old.xp_total + 10) {
           const { data: profile } = await supabase
-            .from('profiles')
+            .from('public_profiles')
             .select('full_name')
             .eq('id', payload.new.user_id)
             .single();

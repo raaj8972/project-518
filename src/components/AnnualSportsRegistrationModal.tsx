@@ -7,6 +7,7 @@ import { ImageUpload } from './ImageUpload';
 import { getSportTheme } from '../utils/sportBranding';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import confetti from 'canvas-confetti';
+import { LegalConsentNotice } from './LegalConsentNotice';
 
 interface AnnualSportsRegistrationModalProps {
   isOpen: boolean;
@@ -39,6 +40,7 @@ export const AnnualSportsRegistrationModal: React.FC<AnnualSportsRegistrationMod
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedReg, setSubmittedReg] = useState<any | null>(null);
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   const [formData, setFormData, clearFormData] = useLocalStorage(`annual_reg_draft_${registrationTargetId}`, {
     name: '',
@@ -83,6 +85,7 @@ export const AnnualSportsRegistrationModal: React.FC<AnnualSportsRegistrationMod
     } else {
       document.body.style.overflow = '';
       document.body.classList.remove('modal-open');
+      setConsentAccepted(false);
     }
     return () => { 
       document.body.style.overflow = ''; 
@@ -144,6 +147,9 @@ export const AnnualSportsRegistrationModal: React.FC<AnnualSportsRegistrationMod
 
     if (isLimitReached) {
       return setError('Total registration limit reached for this session.');
+    }
+    if (!consentAccepted) {
+      return setError('Please tick the festival data consent box below before submitting.');
     }
 
     try {
@@ -352,7 +358,17 @@ export const AnnualSportsRegistrationModal: React.FC<AnnualSportsRegistrationMod
                  )}
               </div>
               
-              <div className="p-7 pt-5 border-t border-white/[0.04] bg-black/20 shrink-0">
+              <div className="p-7 pt-5 border-t border-white/[0.04] bg-black/20 shrink-0 space-y-3">
+                 <LegalConsentNotice
+                   variant="gold"
+                   checked={consentAccepted}
+                   onChange={(next) => {
+                     setConsentAccepted(next);
+                     if (next) setError(null);
+                   }}
+                   includeNoRefund={Boolean((targetDetails as any)?.payment_enabled || (targetDetails as any)?.fee)}
+                   purposeNote="Your athlete details (name, email, phone, roll number, and batch) are used strictly for RICORRENZA college festival sports coordination — never shared externally."
+                 />
                  <button onClick={handleSubmit} disabled={loading || isLimitReached} className="w-full py-4 bg-gradient-to-r from-gold-600 to-amber-600 hover:from-gold-500 hover:to-amber-500 text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-lg shadow-gold-500/20 transition-all flex items-center justify-center gap-2.5 disabled:opacity-40">
                     {loading ? <Loader2 className="animate-spin" size={18} /> : isLimitReached ? 'Limit Reached' : <>Confirm Registration <ChevronRight size={16} /></>}
                  </button>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Copy, CheckCircle, ExternalLink, AlertCircle, Loader2, IndianRupee, Smartphone, Hash } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { LegalConsentNotice } from './LegalConsentNotice';
 
 interface PaymentStepProps {
   eventId: string | number;
@@ -29,6 +30,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   // UPI deeplink — works with PhonePe, GPay, Paytm, BHIM etc.
   const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${amount}&cu=INR&tn=${encodeURIComponent(`${eventTitle} Registration`)}`;
@@ -47,6 +49,10 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({
     const cleaned = utrNumber.trim().toUpperCase();
     if (!cleaned || cleaned.length < 6) {
       setError('Please enter a valid UTR / Transaction Reference Number (min 6 characters).');
+      return;
+    }
+    if (!consentAccepted) {
+      setError('Please tick the festival data & strict no-refund/no-cancellation confirmation box before submitting UTR.');
       return;
     }
 
@@ -166,6 +172,16 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({
           Find this in your UPI app → Transaction Details → UTR / Reference ID
         </p>
       </div>
+
+      <LegalConsentNotice
+        checked={consentAccepted}
+        onChange={(next) => {
+          setConsentAccepted(next);
+          if (next) setError(null);
+        }}
+        includeNoRefund={true}
+        purposeNote="Your UTR reference is stored strictly to verify your RICORRENZA festival registration payment. Once paid and submitted, there are no refunds or cancellations."
+      />
 
       {/* Error */}
       {error && (

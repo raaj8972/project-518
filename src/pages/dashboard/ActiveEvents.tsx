@@ -368,17 +368,18 @@ const ActiveEvents: React.FC = () => {
             {registrations.filter(r => r.status !== 'rejected' && !r.is_active).map((reg) => {
               const isPayment = reg.status === 'payment_pending';
               const pDetails = payments[reg.id];
+              const hasSubmittedPayment = Boolean(pDetails) || reg.status === 'payment_submitted' || reg.status === 'paid';
               return (
                 <div key={reg.id} className={`neu-card p-4 rounded-2xl border flex items-center justify-between gap-4 ${
-                  isPayment ? 'border-orange-500/30 bg-orange-500/[0.02]' : 'border-amber-500/20 bg-amber-500/[0.02]'
+                  isPayment || hasSubmittedPayment ? 'border-orange-500/30 bg-orange-500/[0.02]' : 'border-amber-500/20 bg-amber-500/[0.02]'
                 }`}>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                      {isPayment ? (
+                      {isPayment || hasSubmittedPayment ? (
                         <>
                           <IndianRupee size={10} className="text-orange-400 animate-pulse" />
                           <span className="text-orange-400">
-                            {pDetails ? 'Verifying Payment' : 'Payment Required'}
+                            {hasSubmittedPayment ? 'Verifying Payment' : 'Payment Required'}
                           </span>
                         </>
                       ) : (
@@ -394,11 +395,11 @@ const ActiveEvents: React.FC = () => {
                     )}
                     <p className="text-[9px] text-amber-400/80 font-bold mt-1.5 flex items-center gap-1.5">
                       <Clock size={10} className="animate-pulse" />
-                      {isPayment
+                      {isPayment || hasSubmittedPayment
                         ? 'Approval will be processed within 24 hours after payment.'
                         : 'Approval will be processed within 24 hours.'}
                     </p>
-                    {isPayment && pDetails && (
+                    {pDetails && (
                       <div className="mt-1 text-[9px] text-gray-400 font-mono">
                         UTR: <span className="text-white font-bold">{pDetails.utr_number}</span>
                       </div>
@@ -418,12 +419,18 @@ const ActiveEvents: React.FC = () => {
                         <span>Pay Now</span>
                       </button>
                     )}
-                    <button
-                      onClick={() => handleCancelRegistration(reg.id)}
-                      className="px-3 py-1.5 border border-rose-500/25 hover:bg-rose-500/10 text-[10px] font-black uppercase tracking-wider text-rose-400 rounded-xl transition-all cursor-pointer"
-                    >
-                      Cancel
-                    </button>
+                    {hasSubmittedPayment ? (
+                      <span className="px-3 py-1.5 border border-amber-500/25 bg-amber-500/10 text-[10px] font-black uppercase tracking-wider text-amber-300 rounded-xl">
+                        No Refund / No Cancel
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => handleCancelRegistration(reg.id)}
+                        className="px-3 py-1.5 border border-rose-500/25 hover:bg-rose-500/10 text-[10px] font-black uppercase tracking-wider text-rose-400 rounded-xl transition-all cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
                   </div>
                 </div>
               );

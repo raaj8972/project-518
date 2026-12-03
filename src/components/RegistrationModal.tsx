@@ -17,6 +17,7 @@ import { supabase } from '../lib/supabase';
 import confetti from 'canvas-confetti';
 import 'canvas-confetti';
 import { PaymentStep } from './PaymentStep';
+import { LegalConsentNotice } from './LegalConsentNotice';
 
 interface RegistrationModalProps {
   isOpen: boolean;
@@ -46,6 +47,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successId, setSuccessId] = useState<string>('');
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   const [formData, setFormData, clearFormData] = useLocalStorage(`registration_draft_event_${eventId}`, {
     name: '',
@@ -85,6 +87,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
       setStep('form');
       setLoading(false);
       setError(null);
+      setConsentAccepted(false);
       setPendingRegistrationId('');
       setSelectedSavedTeam('');
       if (event?.registration_default_mode) {
@@ -146,13 +149,26 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
 
       if (allGroupIds.length === 0) { setMyGroups([]); setLoadingGroups(false); return; }
 
-      // Fetch members with profiles for each group
+      // Fetch members with public profiles for each group (never query private phone columns)
       const groups = await Promise.all([...(owned || []), ...memberGroups.filter((g: any) => !(owned || []).find((o: any) => o.id === g.id))].map(async (g: any) => {
         const { data: members } = await supabase
           .from('student_group_members')
-          .select('id, user_id, status, profile:profiles!user_id(id, full_name, username, avatar_url, batch, phone, college)')
+          .select('id, user_id, status')
           .eq('group_id', g.id);
-        return { ...g, members: members || [] };
+        const rawMembers = members || [];
+        const missingProfileIds = rawMembers.filter((m: any) => !m.profile && m.user_id).map((m: any) => m.user_id);
+        let profileById = new Map<string, any>();
+        if (missingProfileIds.length > 0) {
+          const { data: publicProfs } = await supabase
+            .from('public_profiles')
+            .select('id, full_name, username, avatar_url, batch')
+            .in('id', missingProfileIds);
+          profileById = new Map((publicProfs || []).map((p: any) => [p.id, p]));
+        }
+        return {
+          ...g,
+          members: rawMembers.map((m: any) => ({ ...m, profile: m.profile || profileById.get(m.user_id) || null })),
+        };
       }));
 
       setMyGroups(groups);
@@ -175,6 +191,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
   // 1-click individual registration (no form needed)
   const handleOneClickIndividual = async () => {
     if (!user || !profile || !isProfileComplete) return;
+    if (!consentAccepted) return setError('Please tick the festival data consent box below before continuing.');
     if (!canRegisterNow(event)) return setError('Registration is currently closed for this event.');
     if (!previewOverrides && limitStatus.isFullForViewer) return setError(limitStatus.fullReason || 'Registration is full for this event.');
     if (!previewOverrides) { openCheckout(false); return; }
@@ -275,6 +292,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
     e.preventDefault();
     setError(null);
     if (!canRegisterNow(event)) return setError('Registration is currently closed for this event.');
+    if (!consentAccepted) return setError('Please tick the festival data consent box below before continuing.');
     if (!previewOverrides) {
       if (limitStatus.isFullForViewer) return setError(limitStatus.fullReason || 'Registration is full for this event.');
       if (!user || !isProfileComplete) return setError('Complete your student profile and college IQMG number before registering.');
@@ -746,7 +764,16 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({ isOpen, on
               
               {clashCheck.notice}
               {/* Submit footer */}
-              <div className="p-7 pt-5 border-t border-white/[0.04] bg-black/20 backdrop-blur-md shrink-0">
+              <div className="p-7 pt-5 border-t border-white/[0.04] bg-black/20 backdrop-blur-md shrink-0 space-y-3">
+                 <LegalConsentNotice
+                    checked={consentAccepted}
+                    onChange={(next) => {
+                      setConsentAccepted(next);
+                      if (next && error?.toLowerCase().includes('consent')) setError(null);
+                    }}
+                    includeNoRefund={Boolean(event?.payment_enabled && Number(event?.payment_amount || 0) > 0)}
+                    purposeNote="Your event entry details (name, email, phone, college, batch, and team info) are used solely for RICORRENZA festival participation and verification — never shared with outsiders."
+                 />
                  <button
                     type="button"
                     data-arena-submit

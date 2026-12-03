@@ -20,6 +20,7 @@ import { IQMGStatusPopup } from '../components/dashboard/IQMGStatusPopup';
 import '@fontsource-variable/geist';
 import '../styles/StudentDashboard.css';
 import { CartDrawer } from '../components/CartDrawer';
+import { LegalConsentNotice } from '../components/LegalConsentNotice';
 
 
 const DashboardLayout: React.FC = () => {
@@ -56,13 +57,14 @@ const DashboardLayout: React.FC = () => {
   const [compPhone, setCompPhone] = useState(profile?.phone || '');
   const [compCollege, setCompCollege] = useState(profile?.college || '');
   const [compBatch, setCompBatch] = useState(profile?.batch || '');
+  const [profileConsentAccepted, setProfileConsentAccepted] = useState(false);
 
   useEffect(() => {
     dashboardRequest.current += 1;
     setDataFor(undefined);
     setRegistrations([]); setSportsRegistrations([]); setEntryPasses([]); setXpData(null);
     setSelectedPass(null); setPendingInvitesCount(0); setDataError(null); setDataLoading(true);
-    setCompIQMG(''); setProfileCompletionError('');
+    setCompIQMG(''); setProfileCompletionError(''); setProfileConsentAccepted(false);
     return () => { dashboardRequest.current += 1; };
   }, [user?.id]);
 
@@ -188,6 +190,10 @@ const DashboardLayout: React.FC = () => {
     e.preventDefault();
     const problem = studentProfileProblem({ full_name: compFullName.trim(), phone: compPhone.trim(), batch: compBatch, iqmg_number: compIQMG });
     if (problem) { setProfileCompletionError(problem); return; }
+    if (!profileConsentAccepted) {
+      setProfileCompletionError('Please tick the festival data consent box above before completing your profile.');
+      return;
+    }
     setSavingProfile(true);setProfileCompletionError('');
     try {
       const { error } = await updateProfile({ full_name: compFullName.trim(), phone: compPhone.trim(), college: showCollege ? compCollege : 'N/A', batch: compBatch, participant_type: compBatch });
@@ -301,6 +307,14 @@ const DashboardLayout: React.FC = () => {
               <p className="text-xs text-gray-400">IQMG numbers are unique. If yours is already in use, admin can correct the claim against the college PDF roster.</p>
               {profile?.iqmg_note && <p className="text-sm text-amber-300">{profile.iqmg_note}</p>}
               <Link to="/dashboard/messages?type=technical" className="text-sm text-green-300 underline">IQMG already in use? Ask Technical Help</Link>
+              <LegalConsentNotice
+                checked={profileConsentAccepted}
+                onChange={(next) => {
+                  setProfileConsentAccepted(next);
+                  if (next) setProfileCompletionError('');
+                }}
+                purposeNote="Your full name, phone number, batch, and IQMG number are collected strictly for RICORRENZA college festival participation, gate pass verification, and coordinator alerts — never shared with outsiders."
+              />
               {profileCompletionError && <p role="alert" className="text-sm text-red-400">{profileCompletionError}</p>}
               <button type="submit" disabled={savingProfile} className="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl font-black text-sm tracking-widest uppercase transition-all shadow-[0_8px_24px_rgba(99,102,241,0.4)] mt-2">
                 {savingProfile ? 'Saving...' : 'Complete Profile →'}

@@ -4,10 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SmoothScroll } from '../src/components/ui/SmoothScroll';
 
-const mocks = vi.hoisted(() => ({ instances: [] as { raf: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn>; scrollTo: ReturnType<typeof vi.fn> }[] }));
+const mocks = vi.hoisted(() => ({ instances: [] as { raf: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn>; scrollTo: ReturnType<typeof vi.fn>; virtualScroll?: () => boolean }[] }));
 vi.mock('lenis', () => ({ default: class {
   raf = vi.fn(); destroy = vi.fn(); scrollTo = vi.fn();
-  constructor() { mocks.instances.push(this); }
+  virtualScroll?: () => boolean;
+  constructor(opts?: { virtualScroll?: () => boolean }) {
+    this.virtualScroll = opts?.virtualScroll;
+    mocks.instances.push(this);
+  }
 } }));
 
 let root: Root, host: HTMLDivElement, hidden: boolean, nextFrame: number;
@@ -20,7 +24,7 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.cinematicIntro; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const visibility = (value: boolean) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); };
 
 it('suspends hidden tabs and resumes one frame chain despite repeated visibility events', async () => {
@@ -53,4 +57,16 @@ it('cleans the StrictMode trial instance and leaves exactly one active listener 
   expect(mocks.instances[0].scrollTo).not.toHaveBeenCalled(); expect(mocks.instances[1].scrollTo).toHaveBeenCalledTimes(1);
   visibility(true); expect(frames.size).toBe(0);
   visibility(false); expect(frames.size).toBe(1);
+});
+
+it('pauses Lenis RAF and virtualScroll during active cinematic intro and resumes after handoff', async () => {
+  document.documentElement.dataset.cinematicIntro = 'active';
+  await act(async () => root.render(<SmoothScroll><span>Content</span></SmoothScroll>));
+  expect(frames.size).toBe(0);
+  expect(mocks.instances[0].virtualScroll?.()).toBe(false);
+
+  delete document.documentElement.dataset.cinematicIntro;
+  window.dispatchEvent(new Event('rico:intro-phase'));
+  expect(frames.size).toBe(1);
+  expect(mocks.instances[0].virtualScroll?.()).toBe(true);
 });

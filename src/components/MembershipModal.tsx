@@ -3,6 +3,7 @@ import { X, User, Mail, Phone, Building, CheckCircle, Zap, Terminal, Shield } fr
 import { useData } from '../context/DataContext';
 import { useStudentAuth } from '../context/StudentAuthContext';
 import { useLocalStorage } from '../hooks/useLocalStorage';
+import { LegalConsentNotice } from './LegalConsentNotice';
 
 interface MembershipModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [membershipId, setMembershipId] = useState('');
   const [errors, setErrors] = useState<any>({});
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [glitchActive, setGlitchActive] = useState(false);
   const sparkVectors = useMemo(() => {
     if (!isSubmitted) return [] as Array<{ tx: number; ty: number; delay: number }>;
@@ -65,14 +67,17 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   // Auto-fill from profile when opening
   useEffect(() => {
     if (isOpen && user) {
-       setFormData(prev => ({
-         ...prev,
-         full_name: prev.full_name || profile?.full_name || '',
-         email: prev.email || user.email || '',
-         phone: prev.phone || profile?.phone || ''
-       }));
+      setFormData(prev => {
+        const full_name = prev.full_name || profile?.full_name || '';
+        const email = prev.email || user.email || '';
+        const phone = prev.phone || profile?.phone || '';
+        if (full_name === prev.full_name && email === prev.email && phone === prev.phone) {
+          return prev;
+        }
+        return { ...prev, full_name, email, phone };
+      });
     }
-  }, [isOpen, user, profile, setFormData]);
+  }, [isOpen, user, profile]);
 
   // Modal state side effects (Body class for navbar suppression)
   useEffect(() => {
@@ -80,6 +85,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
       document.body.classList.add('modal-open');
     } else {
       document.body.classList.remove('modal-open');
+      setConsentAccepted(false);
     }
     return () => document.body.classList.remove('modal-open');
   }, [isOpen]);
@@ -116,6 +122,10 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
     if (!formData.college_department.trim()) {
       newErrors.college_department = 'College/Department is required';
+    }
+
+    if (!consentAccepted) {
+      newErrors.consent = 'Please tick the festival data consent box before submitting your application.';
     }
 
     setErrors(newErrors);
@@ -391,6 +401,19 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
               </div>
 
 
+
+              <LegalConsentNotice
+                variant="cyber"
+                checked={consentAccepted}
+                onChange={(next) => {
+                  setConsentAccepted(next);
+                  if (next) {
+                    setErrors((prev: any) => ({ ...prev, consent: undefined }));
+                  }
+                }}
+                error={errors.consent || null}
+                purposeNote="Committee membership details (name, email, phone, and department) are used strictly for RICORRENZA festival organizing team selection and campus coordination — never shared externally."
+              />
 
               {/* Submit Button */}
               <div className="pt-4 border-t border-cyan-500/30">

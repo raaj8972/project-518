@@ -53,7 +53,9 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
   const mediaProgress = useRef({ current: 0 }).current;
   const cloudLoaded = useRef(false), cloudHeld = useRef(false), cloudTimer = useRef<ReturnType<typeof setTimeout>>();
   const finishTimer = useRef<ReturnType<typeof setTimeout>>(), complete = useRef(false);
+  const waitingRef = useRef(false);
   const resetAfterBypass = useRef(false);
+  const lockedHomeScroll = useRef<number | null>(null);
   const [preludeDone, setPreludeDone] = useState(false);
   const preludeComplete = useRef(false);
   const enabled = !bypassReason;
@@ -92,10 +94,11 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
   }, [enabled, mobile, portalEnabled, openHome]);
 
   const releaseHome = useCallback(() => {
+    if (complete.current) return;
     complete.current = true;
-    if (overlay.current) { overlay.current.style.visibility = 'hidden'; overlay.current.style.pointerEvents = 'none'; }
-    if (home.current) { home.current.inert = false; home.current.removeAttribute('aria-hidden'); }
-  }, []);
+    lockedHomeScroll.current = Math.max(0, window.scrollY - endpoint.current);
+    openHome('completed', false);
+  }, [openHome]);
 
   const onSceneReady = useCallback(() => { sceneReady.current = true; setSceneLoaded(true); updateVisual.current(); }, []);
   const onSceneFailure = useCallback(() => openHome('scene-failed'), [openHome]);
@@ -132,12 +135,59 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
   useEffect(() => {
     const element = video.current;
     if (!enabled || !capable || !element) return;
+    let disposed = false;
+    let blobUrl: string | null = null;
+    const abort = typeof AbortController === 'function' ? new AbortController() : null;
     setReady(false);
     const controller = createScrollVideoController(element, { onReady: () => setReady(true), onBuffer: setBuffered, onFailure: () => openHome('video-failed'), cutoff: mobile ? 17.75 : undefined });
     scrubber.current = controller;
     controller.seek(mediaProgress.current);
     element.preload = 'auto'; element.src = assets.video; element.load();
+
+    // Buffer the complete MP4 into RAM (typically during the 5s title prelude) so mobile scroll seeking never stalls on HTTP byte ranges.
+    if (typeof fetch === 'function' && typeof URL?.createObjectURL === 'function') {
+      void (async () => {
+        try {
+          const response = await fetch(assets.video, abort ? { signal: abort.signal } : undefined);
+          if (!response.ok || disposed) return;
+          const total = Number(response.headers?.get?.('content-length') || 0);
+          let blob: Blob;
+          if (response.body && typeof response.body.getReader === 'function' && total > 0) {
+            const reader = response.body.getReader();
+            const chunks: Uint8Array<ArrayBuffer>[] = [];
+            let loaded = 0;
+            while (!disposed) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value) {
+                chunks.push(new Uint8Array(value));
+                loaded += value.byteLength;
+                setBuffered(Math.min(99, Math.round((loaded / total) * 100)));
+              }
+            }
+            if (disposed) return;
+            blob = new Blob(chunks, { type: 'video/mp4' });
+          } else {
+            blob = await response.blob();
+          }
+          if (disposed || !blob || blob.size === 0) return;
+          const dur = element.duration;
+          const bufferedEnd = element.buffered.length ? element.buffered.end(element.buffered.length - 1) : 0;
+          const alreadyCached = Number.isFinite(dur) && dur > 0 && bufferedEnd >= dur - 0.25;
+          if (alreadyCached) { setBuffered(100); return; }
+          blobUrl = URL.createObjectURL(blob);
+          setBuffered(100);
+          element.src = blobUrl;
+          element.load();
+          controller.seek(mediaProgress.current);
+        } catch { /* Fall back seamlessly to progressive <video> HTTP streaming. */ }
+      })();
+    }
+
     return () => {
+      disposed = true;
+      abort?.abort();
+      if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
       scrubber.current = null; controller.dispose();
       element.removeAttribute('src'); element.load();
     };
@@ -152,8 +202,10 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
     if (!enabled) {
       if (resetAfterBypass.current) {
         resetAfterBypass.current = false;
-        window.dispatchEvent(new CustomEvent('rico:scroll-to', { detail: { top: 0 } }));
-        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        const nextTop = lockedHomeScroll.current ?? 0;
+        lockedHomeScroll.current = null;
+        window.dispatchEvent(new CustomEvent('rico:scroll-to', { detail: { top: nextTop } }));
+        window.scrollTo({ top: nextTop, behavior: 'instant' as ScrollBehavior });
         home.current?.focus({ preventScroll: true });
       }
       return;
@@ -179,11 +231,15 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
       let phase = p * timelineEnd;
       const sceneAvailable = !portalEnabled || sceneReady.current;
       const homeAvailable = !homePendingRef.current;
-      if (!homeRequested.current && phase >= (portalEnabled ? .9 : .36)) {
+      if (!homeRequested.current && phase >= (portalEnabled ? .9 : .39)) {
         homeRequested.current = true; prepareHome(true);
       }
       if (portalEnabled && capabilityReady.current && phase >= .36 && !mountedScene && !complete.current) { mountedScene = true; setSceneMounted(true); }
-      setWaitingForTransition(!complete.current && ((phase >= .48 && (!cloudLoaded.current || !sceneAvailable)) || (phase >= (portalEnabled ? .9 : .48) && !homeAvailable)));
+      const nextWaiting = !complete.current && ((phase >= .48 && (!cloudLoaded.current || !sceneAvailable)) || (phase >= (portalEnabled ? .9 : .48) && !homeAvailable));
+      if (nextWaiting !== waitingRef.current) {
+        waitingRef.current = nextWaiting;
+        setWaitingForTransition(nextWaiting);
+      }
       const showingClouds = phase >= .55;
       if (!showingClouds) { clearTimeout(cloudTimer.current); cloudTimer.current = undefined; cloudHeld.current = false; }
       else if (cloudLoaded.current && !cloudHeld.current && !cloudTimer.current) {
@@ -273,7 +329,10 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
     };
   }, [enabled, releaseHome, openHome, portalEnabled, mediaProgress, prepareHome]);
 
-  const skip = () => openHome('skipped', false);
+  const skip = () => {
+    lockedHomeScroll.current = 0;
+    openHome('skipped', false);
+  };
   return <div ref={root} className="cinematic-experience cinematic-video-experience" data-cinematic-experience data-intro-mode={enabled ? portalEnabled ? 'video-3d' : 'video' : 'direct'} data-intro-portal={portalEnabled} data-intro-bypass={bypassReason} data-video-device={mobile ? 'mobile' : 'desktop'}>
     {enabled && <>
       <div ref={runway} className="cinematic-runway" aria-hidden="true" />

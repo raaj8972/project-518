@@ -176,6 +176,13 @@ export const HomeBound = ({ preview }: { preview?: { content: HomeboundPageConte
       </div>
     </section>}
     {content.sections.footer && <div className="hb-page-credit"><span>{content.footer_text}</span><span>{content.footer_subtitle}</span>{content.gallery_url && content.gallery_label && <Link to={content.gallery_url}>{content.gallery_label}<ArrowTopRightIcon aria-hidden="true" /></Link>}</div>}
+    <footer className="hb-legal-footer" aria-label="Homebound legal policies">
+      <Link to="/privacy-policy">Privacy Policy</Link>
+      <span aria-hidden="true">·</span>
+      <Link to="/terms">Terms &amp; Conditions</Link>
+      <span aria-hidden="true">·</span>
+      <Link to="/refund-policy">No-Refund Policy</Link>
+    </footer>
     {!preview && currentMember && <MemberProfile member={currentMember} bandHeading={content.band_heading} onClose={() => setSelectedMember(null)} />}
     {!preview && formSettings?.audition_form_enabled && <AuditionModal isOpen={auditionOpen} onClose={() => setAuditionOpen(false)} />}
   </div>;

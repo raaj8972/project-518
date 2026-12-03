@@ -1,6 +1,7 @@
 import React from 'react';
 import { Mail, Phone, MapPin, Download } from 'lucide-react';
 import { SponsorIconCatalog as LucideIcons } from '../../lib/sponsorIconCatalog';
+import { LEGAL_ENTITY } from '../../constants/legal';
 
 interface ContactSection {
   id: string;
@@ -73,21 +74,21 @@ const SponsorshipContact: React.FC<SponsorshipContactProps> = ({
                       <Mail className="w-8 h-8 mx-auto text-red-600 pulse-glow" />
                     </div>
                     <div className="font-semibold mb-2 text-white">Email</div>
-                    <div className="text-sm text-gray-300">{brandName.toLowerCase()}{brandYear}@college.edu</div>
+                    <div className="text-sm text-gray-300">{LEGAL_ENTITY.email}</div>
                   </div>
                   <div className="scroll-animate opacity-0 transform translate-y-20 hover-float animate-in" style={{ animationDelay: '0.1s' }}>
                     <div className="mb-4">
                       <Phone className="w-8 h-8 mx-auto text-red-600 pulse-glow" />
                     </div>
-                    <div className="font-semibold mb-2 text-white">Phone</div>
-                    <div className="text-sm text-gray-300">+91 98765 43210</div>
+                    <div className="font-semibold mb-2 text-white">Organiser</div>
+                    <div className="text-sm text-gray-300">{brandName} {brandYear} Team · {LEGAL_ENTITY.institution}</div>
                   </div>
                   <div className="scroll-animate opacity-0 transform translate-y-20 hover-float animate-in" style={{ animationDelay: '0.2s' }}>
                     <div className="mb-4">
                       <MapPin className="w-8 h-8 mx-auto text-red-600 pulse-glow" />
                     </div>
                     <div className="font-semibold mb-2 text-white">Address</div>
-                    <div className="text-sm text-gray-300">Campus</div>
+                    <div className="text-sm text-gray-300">{LEGAL_ENTITY.location}</div>
                   </div>
                 </div>
               )}

@@ -46,7 +46,7 @@ beforeAll(async()=>{
  INSERT INTO storage.objects(bucket_id,name) VALUES('registration-photos','legacy.jpg'),('registration-photos','${student}/self.jpg'),('gallery','poster.jpg');
  INSERT INTO registrations VALUES('registration-a','${student}','event-a','https://project.supabase.co/storage/v1/object/public/registration-photos/legacy.jpg');
  `);
- await db.exec(migration);await db.exec(migration);await db.exec(photoReaders);await db.exec(await readFile('supabase/migrations/20261124012000_council_enabled_session_guard.sql','utf8'));await db.exec(await readFile('supabase/migrations/20261124013000_sports_registration_write_guards.sql','utf8'));await db.exec(await readFile('supabase/migrations/20261124014000_registration_cancellation_ownership.sql','utf8'));
+ await db.exec(migration);await db.exec(migration);await db.exec(photoReaders);await db.exec(await readFile('supabase/migrations/20261124012000_council_enabled_session_guard.sql','utf8'));await db.exec(await readFile('supabase/migrations/20261124013000_sports_registration_write_guards.sql','utf8'));await db.exec(await readFile('supabase/migrations/20261124014000_registration_cancellation_ownership.sql','utf8'));await db.exec(await readFile('supabase/migrations/20261203120000_privacy_and_pii_hardening.sql','utf8'));
 },30000);
 afterAll(()=>db.close());
 async function as(role:string,id?:string,extra:object={}){await db.exec('RESET ROLE');await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({role,sub:id,...extra})]);await db.exec(`SET ROLE ${role}`);}

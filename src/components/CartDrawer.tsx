@@ -15,6 +15,7 @@ import { useStudentAuth } from '../context/StudentAuthContext';
 import { supabase } from '../lib/supabase';
 import { toast } from 'react-hot-toast';
 import { groupParticipantIds } from '../utils/cartParticipants';
+import { LegalConsentNotice } from './LegalConsentNotice';
 
 interface CartGroup {
   id: string; name: string; owner_id: string;
@@ -54,6 +55,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'payment'>('cart');
   const [utrs, setUtrs] = useState<Record<string, string>>({}); // event.id -> UTR number
   const [localEventOverrides, setLocalEventOverrides] = useState<Record<string, any>>({});
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const paymentReviewed = useRef<Record<string, any>>({});
 
   // Reset steps on close
@@ -63,6 +65,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
       setCheckoutStep('cart');
       setUtrs({});
       setLocalEventOverrides({});
+      setConsentAccepted(false);
       paymentReviewed.current = {};
     }
   }, [isDrawerOpen]);
@@ -162,6 +165,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
     if (!user || !profile?.is_approved) { toast.error('Your profile must be approved before registering.'); return; }
     if (!isProfileComplete) { setCheckoutError('Complete your student profile and college IQMG number before registering.'); return; }
     if (!cartItems.length) return;
+    if (!consentAccepted) {
+      setCheckoutError('Please tick the festival data and policy consent box below before continuing.');
+      return;
+    }
     registerLock.current = true;
     setCheckoutError(null);
     setRegistering(true);
@@ -208,7 +215,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
         const ids = event.isTeam
           ? groupParticipantIds(freshGroups.find(g => g.id === selectedGroups[event.id])!)
           : [user.id];
-        const { data: memberProfiles } = await supabase.from('profiles').select('id, batch').in('id', ids);
+        const { data: memberProfiles } = await supabase.from('public_profiles').select('id, batch').in('id', ids);
         const batchNeeds = new Map<string, number>();
         for (const id of ids) {
           const batch = (memberProfiles || []).find((p: any) => p.id === id)?.batch || (id === user.id ? (profile as any)?.batch : '');
@@ -269,13 +276,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
             teamName = group.name;
             if (ids.length < event.min_team || ids.length > event.max_team) throw new Error(`Group must have ${event.min_team}–${event.max_team} accepted participants.`);
           }
-          const { data: profiles, error: profilesError } = await supabase.from('profiles')
-            .select('id, full_name, phone, college, batch').in('id', ids);
+          const { data: profiles, error: profilesError } = await supabase.from('public_profiles')
+            .select('id, full_name, batch').in('id', ids);
           if (profilesError) throw profilesError;
           if (profiles?.length !== ids.length) throw new Error('Could not load all group members. Refresh your groups and try again.');
           const details = ids.map(id => {
             const p = profiles!.find(p => p.id === id)!;
-            return { ...p, email: id === user.id ? user.email : '' };
+            return {
+              ...p,
+              phone: id === user.id ? (profile as any)?.phone || '' : '',
+              college: id === user.id ? (profile as any)?.college || '' : '',
+              email: id === user.id ? user.email : '',
+            };
           });
           const { error: checkoutError } = await supabase.rpc('checkout_student_event', {
             p_event_id: event.id, p_user_ids: ids, p_team_name: teamName,
@@ -383,6 +395,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
                       </p>
                       <p className="leading-relaxed">
                         Please submit the correct UTR number. Submitting incorrect/fake UTRs will result in immediate registration rejection.
+                      </p>
+                      <p className="leading-relaxed font-bold text-rose-300">
+                        Strict No-Refund &amp; No-Cancellation Policy: Registration fees once paid and submitted are final — no refunds or cancellations apply.
                       </p>
                       <p className="leading-relaxed font-bold">
                         In case of rejection, please contact the coordinator within 24 hours.
@@ -528,6 +543,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onRegisterSuccess }) => 
              {cartItems.length > 0 && (
                <div className="event-cart-footer px-4 pb-6 pt-3 border-t border-white/[0.08] space-y-2">
                  {teamBlocked && <p className="event-cart-checkout-hint">{loadingGroups ? 'Checking your teams…' : groupsError ? 'Retry loading your teams to continue.' : 'Choose a team with the required accepted participants to continue.'}</p>}
+                 <LegalConsentNotice
+                   checked={consentAccepted}
+                   onChange={(next) => {
+                     setConsentAccepted(next);
+                     if (next && checkoutError?.toLowerCase().includes('consent')) setCheckoutError(null);
+                   }}
+                   includeNoRefund={hasPayment || checkoutStep === 'payment'}
+                   purposeNote="Registration details (name, IQMG, batch, phone, email, and payment UTR) are used solely for RICORRENZA festival participation and verification — never shared with outsiders."
+                 />
                  {checkoutStep === 'payment' ? (
                    <>
                      <button

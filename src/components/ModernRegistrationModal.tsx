@@ -8,7 +8,6 @@ import {
   Briefcase, 
   Upload, 
   CheckCircle2, 
-  AlertCircle,
   Loader2,
   Camera,
   Star,
@@ -25,6 +24,7 @@ import { useLocalStorage } from '../hooks/useLocalStorage';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
 import gsap from 'gsap';
+import { LegalConsentNotice } from './LegalConsentNotice';
 
 // --- Utility Functions ---
 
@@ -152,6 +152,7 @@ export const ModernRegistrationModal: React.FC<ModernRegistrationModalProps> = (
   }, [profile, user]);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -168,6 +169,7 @@ export const ModernRegistrationModal: React.FC<ModernRegistrationModalProps> = (
     } else {
       document.body.style.overflow = 'unset';
       document.body.classList.remove('modal-open');
+      setConsentAccepted(false);
     }
     return () => { 
       document.body.style.overflow = 'unset';
@@ -255,6 +257,11 @@ export const ModernRegistrationModal: React.FC<ModernRegistrationModalProps> = (
     if (!validateStep(3)) {
       toast.error('Please fix the errors in Step 3');
       setActiveStep(3);
+      return;
+    }
+    if (!consentAccepted) {
+      setErrors(prev => ({ ...prev, consent: 'Please tick the festival data consent box above before completing registration.' }));
+      toast.error('Please tick the festival data consent box to complete registration.');
       return;
     }
     
@@ -775,13 +782,23 @@ export const ModernRegistrationModal: React.FC<ModernRegistrationModalProps> = (
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-4 bg-blue-500/5 border border-blue-500/10 rounded-2xl">
-                  <AlertCircle size={18} className="text-blue-400 shrink-0 mt-0.5" />
-                  <p className="text-[11px] text-blue-300 leading-relaxed">
-                    By submitting this form, you certify that all information provided is accurate. 
-                    Your registration will be reviewed by the coordinators for verification.
-                  </p>
-                </div>
+                <LegalConsentNotice
+                  variant="gold"
+                  checked={consentAccepted}
+                  onChange={(next) => {
+                    setConsentAccepted(next);
+                    if (next) {
+                      setErrors(prev => {
+                        const copy = { ...prev };
+                        delete copy.consent;
+                        return copy;
+                      });
+                    }
+                  }}
+                  error={errors.consent || null}
+                  includeNoRefund={Boolean((targetData as any)?.payment_enabled || (targetData as any)?.fee)}
+                  purposeNote="Your registration info and photo are collected solely for RICORRENZA college festival sports administration and coordinator verification — never shared externally."
+                />
               </div>
             )}
           </div>

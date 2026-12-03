@@ -15,10 +15,10 @@ const BatchWar: React.FC = () => {
 
   const fetchStats = useCallback(async () => {
     try {
-      // Direct query to profiles to count registrations per batch/type
+      // Read public_profiles view to count registrations per batch without exposing private fields
       const { data, error } = await supabase
-        .from('profiles')
-        .select('batch, participant_type')
+        .from('public_profiles')
+        .select('batch')
         .eq('is_approved', true);
 
       if (error) throw error;
@@ -26,8 +26,8 @@ const BatchWar: React.FC = () => {
       if (data) {
         // Group and count
         const counts: Record<string, number> = {};
-        data.forEach(p => {
-          let key = p.participant_type || p.batch || 'General Participant';
+        data.forEach((p: any) => {
+          let key = p.batch || 'General Participant';
           key = key.trim().toUpperCase();
           if (/^\d{4}$/.test(key)) {
             key = `BATCH ${key}`;

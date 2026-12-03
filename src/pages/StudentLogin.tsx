@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, CheckCircle2, Sparkles } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { BRAND_NAME, BRAND_YEAR } from '../constants/brand';
+import { LegalConsentNotice } from '../components/LegalConsentNotice';
 
 const StudentLogin: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -14,6 +15,8 @@ const StudentLogin: React.FC = () => {
   const redirectPath = studentReturnPath(searchParams.get('redirect'));
   const [isLogin, setIsLogin] = useState(mode !== 'signup');
   const [loading, setLoading] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   
   const { isAuthenticated, isProfileComplete, isApproved, signInWithGoogle, loading: authLoading } = useStudentAuth();
   const navigate = useNavigate();
@@ -29,6 +32,13 @@ const StudentLogin: React.FC = () => {
   }, [isAuthenticated, isProfileComplete, isApproved, authLoading, navigate, redirectPath]);
 
   const handleGoogleAction = async () => {
+    if (!consentAccepted) {
+      const msg = 'Please tick the festival data consent box before signing in with Google.';
+      setConsentError(msg);
+      toast.error(msg);
+      return;
+    }
+    setConsentError(null);
     try {
       setLoading(true);
       await signInWithGoogle(redirectPath);
@@ -85,12 +95,23 @@ const StudentLogin: React.FC = () => {
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-purple-500/10 rounded-full blur-[150px] pointer-events-none animate-pulse" />
 
       {/* Main Container Desktop */}
-      <div className="hidden lg:flex relative w-full max-w-[1000px] min-h-[600px] bg-[#0d0d12] rounded-[3rem] shadow-[0_0_80px_rgba(168,85,247,0.15)] border border-purple-500/30 overflow-hidden">
+      <div className="hidden lg:flex relative w-full max-w-[1040px] min-h-[670px] bg-[#0d0d12] rounded-[3rem] shadow-[0_0_80px_rgba(168,85,247,0.15)] border border-purple-500/30 overflow-hidden">
         
         {/* SIGN UP PANEL (Left Side Form) */}
-        <div className="absolute top-0 left-0 w-1/2 h-full px-16 py-12 flex flex-col justify-center text-left">
-          <h2 className="text-5xl font-black text-white mb-6 tracking-tight">Sign Up</h2>
-          <p className="text-gray-400 mb-10 text-lg leading-relaxed">One festival. Every possibility. Join the music, culture and competition at RICORRENZA.</p>
+        <div className="absolute top-0 left-0 w-1/2 h-full px-12 py-10 flex flex-col justify-center text-left">
+          <h2 className="text-4xl font-black text-white mb-4 tracking-tight">Sign Up</h2>
+          <p className="text-gray-400 mb-6 text-base leading-relaxed">One festival. Every possibility. Join the music, culture and competition at RICORRENZA.</p>
+
+          <LegalConsentNotice
+            checked={consentAccepted}
+            onChange={(next) => {
+              setConsentAccepted(next);
+              if (next) setConsentError(null);
+            }}
+            error={consentError}
+            purposeNote="Google Sign-In uses your Google name, email, and avatar strictly for your RICORRENZA college festival account."
+            className="mb-5"
+          />
           
           <button 
             type="button" 
@@ -108,9 +129,20 @@ const StudentLogin: React.FC = () => {
         </div>
 
         {/* LOG IN PANEL (Right Side Form) */}
-        <div className="absolute top-0 right-0 w-1/2 h-full px-16 py-12 flex flex-col justify-center text-left">
-          <h2 className="text-5xl font-black text-white mb-6 tracking-tight">Log In</h2>
-          <p className="text-gray-400 mb-10 text-lg leading-relaxed">Glad to see you again! Access your dashboard and manage your registrations.</p>
+        <div className="absolute top-0 right-0 w-1/2 h-full px-12 py-10 flex flex-col justify-center text-left">
+          <h2 className="text-4xl font-black text-white mb-4 tracking-tight">Log In</h2>
+          <p className="text-gray-400 mb-6 text-base leading-relaxed">Glad to see you again! Access your dashboard and manage your registrations.</p>
+
+          <LegalConsentNotice
+            checked={consentAccepted}
+            onChange={(next) => {
+              setConsentAccepted(next);
+              if (next) setConsentError(null);
+            }}
+            error={consentError}
+            purposeNote="Google Sign-In uses your Google name, email, and avatar strictly for your RICORRENZA college festival account."
+            className="mb-5"
+          />
           
           <button 
             type="button" 
@@ -166,23 +198,35 @@ const StudentLogin: React.FC = () => {
       </div>
 
       {/* Mobile Experience (Premium Sliding Card) */}
-      <div className="lg:hidden w-full max-w-sm h-[640px] bg-[#0d0d12]/90 backdrop-blur-2xl border border-purple-500/30 rounded-[3rem] shadow-[0_0_80px_rgba(168,85,247,0.25)] z-10 relative overflow-hidden flex flex-col">
+      <div className="lg:hidden w-full max-w-sm h-[800px] bg-[#0d0d12]/90 backdrop-blur-2xl border border-purple-500/30 rounded-[3rem] shadow-[0_0_80px_rgba(168,85,247,0.25)] z-10 relative overflow-hidden flex flex-col">
           
           {/* Base Layer: Action Area (Google Action) */}
-          <div className="absolute inset-0 flex flex-col p-8 z-0">
+          <div className="absolute inset-0 flex flex-col p-6 z-0">
              {/* Dynamic Layout: Push action area to top or bottom based on overlay position */}
-             <div className={`flex-1 flex flex-col justify-center transition-all duration-700 ease-in-out ${isLogin ? 'mt-[340px]' : 'mb-[340px]'}`}>
+             <div className={`flex-1 flex flex-col justify-center transition-all duration-700 ease-in-out ${isLogin ? 'mt-[320px]' : 'mb-[320px]'}`}>
                 <motion.div 
                   initial={{opacity:0, y:10}} 
                   animate={{opacity:1, y:0}} 
                   key={isLogin ? 'm-action-login' : 'm-action-join'}
-                  className="space-y-6 text-center"
+                  className="space-y-4 text-center"
                 >
-                    <div className="mb-4">
+                    <div className="mb-2">
                       <h3 className="text-2xl font-black text-white italic tracking-tighter uppercase mb-1">
                         {isLogin ? 'Welcome Back' : 'Sign Up'}
                       </h3>
                       <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest">Your RICO account</p>
+                    </div>
+
+                    <div className="text-left">
+                      <LegalConsentNotice
+                        checked={consentAccepted}
+                        onChange={(next) => {
+                          setConsentAccepted(next);
+                          if (next) setConsentError(null);
+                        }}
+                        error={consentError}
+                        purposeNote="Google Sign-In uses your Google name, email, and avatar strictly for RICORRENZA college festival access."
+                      />
                     </div>
 
                     <button 

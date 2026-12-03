@@ -223,6 +223,10 @@ it('blocks paid checkout BEFORE showing UPI QR when the student batch quota is f
     );
   });
 
+  const consentBox = document.querySelector<HTMLInputElement>('.event-cart-drawer input[type="checkbox"]')!;
+  expect(consentBox).toBeTruthy();
+  await act(async () => { consentBox.click(); });
+
   const submitBtn = [...document.querySelectorAll<HTMLButtonElement>('.event-cart-drawer button')]
     .find(b => b.textContent?.includes('Continue to payment'))!;
   expect(submitBtn).toBeTruthy();

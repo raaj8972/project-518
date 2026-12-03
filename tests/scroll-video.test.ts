@@ -79,3 +79,29 @@ it('detects persistently slow decoding but excludes time spent in the background
   controller.seek(.3); flush(); vi.advanceTimersByTime(600); video.decoded();
   expect(callbacks.onFailure).toHaveBeenCalledOnce(); controller.dispose();
 });
+
+it('uses fastSeek on rapid swipes (>0.25s) when available and skips sub-frame (<1/24s) jitter', () => {
+  const { video, controller } = setup();
+  const fastSeeks: number[] = [];
+  (video as FakeVideo & { fastSeek?: (t: number) => void }).fastSeek = (t: number) => {
+    fastSeeks.push(t);
+    video.time = t;
+    video.seeking = true;
+  };
+  controller.seek(.35); flush();
+  expect(fastSeeks).toEqual([videoTimeForProgress(.35, video.duration)]);
+  expect(video.writes).toEqual([]);
+  video.decoded();
+
+  // Micro jitter under 1/24s does not trigger any decoder seek.
+  const tinyDeltaProgress = .35 + ((1 / 30) / video.duration) * VIDEO_SCROLL_END;
+  controller.seek(tinyDeltaProgress); flush();
+  expect(fastSeeks).toHaveLength(1);
+  expect(video.writes).toEqual([]);
+
+  // Fine scrub under 0.25s uses precise currentTime.
+  const fineProgress = .35 + (0.12 / video.duration) * VIDEO_SCROLL_END;
+  controller.seek(fineProgress); flush();
+  expect(video.writes).toEqual([videoTimeForProgress(fineProgress, video.duration)]);
+  controller.dispose();
+});

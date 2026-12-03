@@ -80,6 +80,8 @@ const AcceptAdminInvite = lazy(() => import('./pages/AcceptAdminInvite'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword')) as unknown as React.ComponentType<any>;
 const CRLogin = lazy(() => import('./pages/CRLogin').then(m => ({ default: m.CRLogin }))) as unknown as React.ComponentType<any>;
 const CRDashboard = lazy(() => import('./pages/CRDashboard').then(m => ({ default: m.CRDashboard }))) as unknown as React.ComponentType<any>;
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsAndConditions = lazy(() => import('./pages/TermsAndConditions'));
 
 // Minimal Error Boundary
 class RouteErrorBoundary extends React.Component<PropsWithChildren<{}>, { hasError: boolean; message?: string; isChunkError?: boolean }> {
@@ -294,6 +296,11 @@ const InnerRouter: React.FC = () => {
         { path: 'student/forgot-password', element: <React.Suspense fallback={null}><StudentForgotPassword /></React.Suspense> },
         { path: 'student/reset-password', element: <React.Suspense fallback={null}><StudentResetPassword /></React.Suspense> },
         { path: 'reset-password', element: <React.Suspense fallback={null}><ResetPassword /></React.Suspense> },
+        { path: 'privacy-policy', element: <React.Suspense fallback={<div className="p-8">Loading…</div>}><PrivacyPolicy /></React.Suspense> },
+        { path: 'privacy', element: <Navigate to="/privacy-policy" replace /> },
+        { path: 'terms', element: <React.Suspense fallback={<div className="p-8">Loading…</div>}><TermsAndConditions /></React.Suspense> },
+        { path: 'terms-and-conditions', element: <Navigate to="/terms" replace /> },
+        { path: 'refund-policy', element: <React.Suspense fallback={<div className="p-8">Loading…</div>}><TermsAndConditions focusSection="refund" /></React.Suspense> },
         { path: '*', element: <React.Suspense fallback={<div className="p-8">Loading…</div>}><NotFound /></React.Suspense> }
       ]
     },

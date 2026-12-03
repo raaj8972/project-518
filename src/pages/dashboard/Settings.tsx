@@ -2,7 +2,7 @@ import { studentProfileProblem } from '../../utils/studentProfile';
 import React, { useState, useEffect } from 'react';
 import CollegeIdentityCard from '../../components/dashboard/CollegeIdentityCard';
 import { motion } from 'framer-motion';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { 
   User, 
   Phone, 
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { ImageCropper } from '../../components/ImageCropper';
+import { FESTIVAL_ONLY_DATA_PROMISE, PRE_FORM_NOTICE_COPY } from '../../constants/legal';
 
 interface DashboardContextType {
   user: any;
@@ -207,6 +208,18 @@ const Settings: React.FC = () => {
               </div>
             </div>
           )}
+
+          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-xs text-slate-300 space-y-1.5">
+            <p className="font-semibold text-emerald-300">Notice ({PRE_FORM_NOTICE_COPY.brandLine})</p>
+            <p className="leading-relaxed">
+              Your profile details (name, phone number, batch, and photo) are used {FESTIVAL_ONLY_DATA_PROMISE.headline.toLowerCase()} Phone numbers remain private and are never sold or shared externally.{' '}
+              <Link to="/privacy-policy" className="underline text-amber-300 hover:text-amber-200">Privacy Policy</Link>
+              {' · '}
+              <Link to="/terms" className="underline text-amber-300 hover:text-amber-200">Terms</Link>
+              {' · '}
+              <Link to="/refund-policy" className="underline text-amber-300 hover:text-amber-200">No-Refund Policy</Link>
+            </p>
+          </div>
 
           <div className="pt-4">
             <button
