@@ -48,13 +48,10 @@ it('schedules no water animation above the river and wakes only when scrolling b
   expect(frames.size).toBe(0);
 });
 
-it('stops all recurring frames while paused, off-tab, or after leaving the page', async () => {
+it('renders no pause toggle and stops all recurring frames off-tab or after leaving the page', async () => {
   scroll = 1000; await mount(); expect(frames.size).toBe(1);
-  const button = document.querySelector<HTMLButtonElement>('.festival-liquid-toggle')!;
-  await act(async () => button.click()); expect(frames.size).toBe(0);
-  expect(button.getAttribute('aria-label')).toBe('Resume liquid droplets');
-  await scrollTo(1200); expect(frames.size).toBe(0);
-  await act(async () => button.click()); expect(frames.size).toBe(1);
+  expect(document.querySelector('.festival-liquid-toggle')).toBeNull();
+  expect(document.querySelector('[data-festival-liquid] button')).toBeNull();
   hidden = true; await act(async () => document.dispatchEvent(new Event('visibilitychange'))); expect(frames.size).toBe(0);
   hidden = false; await act(async () => document.dispatchEvent(new Event('visibilitychange'))); expect(frames.size).toBe(1);
   await act(async () => root.render(null)); expect(frames.size).toBe(0);

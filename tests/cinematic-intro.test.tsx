@@ -308,7 +308,7 @@ it('automatically opens live homepage on media failure and cleans up timers', as
   expect(vi.getTimerCount()).toBe(0);
   expect(host.querySelector('[data-cinematic-homepage]')?.getAttribute('aria-hidden')).toBeNull();
   expect(document.documentElement.dataset.introFallback).toBe('video-failed');
-  expect(host.querySelector('a.cinematic-replay')?.getAttribute('href')).toBe('/?intro=replay');
+  expect(host.querySelector('a.cinematic-replay')).toBeNull();
 });
 
 it.each([
@@ -409,7 +409,7 @@ it('does not replay an unfinished film when Home remounts after another page, an
   await act(async () => root.render(<div>Events page</div>));
   await mount();
   expect(host.querySelector('[data-intro-bypass]')?.getAttribute('data-intro-bypass')).toBe('navigation');
-  expect(host.querySelector('a.cinematic-replay')?.textContent).toContain('Replay intro');
+  expect(host.querySelector('a.cinematic-replay')).toBeNull();
   expect(host.querySelector('[data-cinematic-overlay]')).toBeNull();
   expect(host.querySelector('video')).toBeNull();
   expect(mocks.support).toHaveBeenCalledTimes(checks);
@@ -419,7 +419,7 @@ it('opens Home directly when the document entry is no longer eligible', async ()
   documentVisit.eligible = false;
   await mount();
   expect(host.querySelector('[data-intro-bypass]')?.getAttribute('data-intro-bypass')).toBe('navigation');
-  expect(host.querySelector('a.cinematic-replay')?.textContent).toContain('Replay intro');
+  expect(host.querySelector('a.cinematic-replay')).toBeNull();
   expect(host.querySelector('[data-cinematic-overlay]')).toBeNull();
   expect(mocks.support).not.toHaveBeenCalled();
   expect(mocks.controller).not.toHaveBeenCalled();

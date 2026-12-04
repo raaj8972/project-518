@@ -416,8 +416,6 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
         {!preludeDone && <RicorrenzaPrelude onComplete={finishPrelude} />}
       </div>
     </>}
-    {!enabled && !['reduced-motion', 'deep-link', 'disabled', 'offline', 'save-data'].includes(bypassReason || '') &&
-      <a className="cinematic-replay" href="/?intro=replay">Replay intro <span aria-hidden="true">↗</span></a>}
     <div ref={home} className="cinematic-real-home" tabIndex={-1} data-cinematic-homepage>{children}</div>
   </div>;
 }

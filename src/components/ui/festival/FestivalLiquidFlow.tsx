@@ -1,8 +1,7 @@
 'use client';
 
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { PauseIcon, PlayIcon } from '@radix-ui/react-icons';
 import { createLiquidDrops, stepLiquidDrops, type LiquidBounds, type LiquidPointer } from './liquidMotion';
 import './FestivalLiquidFlow.css';
 
@@ -13,10 +12,6 @@ interface Splash { x: number; y: number; vx: number; vy: number; born: number }
 export const FestivalLiquidFlow = memo(function FestivalLiquidFlow() {
   const layer = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [paused, setPaused] = useState(false);
-  const pausedRef = useRef(paused);
-  const refresh = useRef<() => void>(() => {});
-  useEffect(() => { pausedRef.current = paused; refresh.current(); }, [paused]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -152,7 +147,7 @@ export const FestivalLiquidFlow = memo(function FestivalLiquidFlow() {
       context.restore();
     };
 
-    const running = () => inView && !disposed && !pausedRef.current && !preference.matches && !document.hidden;
+    const running = () => inView && !disposed && !preference.matches && !document.hidden;
     const tick = (now: number) => {
       frame = 0;
       if (!running()) return;
@@ -168,7 +163,6 @@ export const FestivalLiquidFlow = memo(function FestivalLiquidFlow() {
       paint(0);
       if (running()) { lastTime = performance.now(); lastPaint = 0; frame = requestAnimationFrame(tick); }
     };
-    refresh.current = wake;
     const scrollPaused = () => {
       if (!frame && !scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; wake(); });
     };
@@ -208,7 +202,7 @@ export const FestivalLiquidFlow = memo(function FestivalLiquidFlow() {
     preference.addEventListener('change', wake);
     wake();
     return () => {
-      disposed = true; refresh.current = () => {}; cancelAnimationFrame(frame); cancelAnimationFrame(scrollFrame); observer?.disconnect();
+      disposed = true; cancelAnimationFrame(frame); cancelAnimationFrame(scrollFrame); observer?.disconnect();
       window.removeEventListener('resize', markLayout); document.removeEventListener('scroll', scrollPaused); document.removeEventListener('visibilitychange', wake);
       document.removeEventListener('pointermove', react); document.removeEventListener('pointerdown', react);
       document.removeEventListener('pointerup', release); document.removeEventListener('pointercancel', release);
@@ -216,10 +210,7 @@ export const FestivalLiquidFlow = memo(function FestivalLiquidFlow() {
     };
   }, []);
 
-  return createPortal(<div ref={layer} className="festival-liquid-flow" data-festival-liquid data-active="false">
+  return createPortal(<div ref={layer} className="festival-liquid-flow" data-festival-liquid data-active="false" aria-hidden="true">
     <canvas ref={canvas} aria-hidden="true" />
-    <button type="button" className="festival-liquid-toggle" aria-label={paused ? 'Resume liquid droplets' : 'Pause liquid droplets'} aria-pressed={paused} onClick={() => setPaused(value => !value)}>
-      {paused ? <PlayIcon /> : <PauseIcon />}<span>{paused ? 'Resume drops' : 'Pause drops'}</span>
-    </button>
   </div>, document.body);
 });
