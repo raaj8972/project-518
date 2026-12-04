@@ -18,7 +18,12 @@ export default function VideoCloudTransition({ video, progress, mobile, onReady,
     const ctx = (() => { try { return surface?.getContext('2d', { alpha: true }); } catch { return null; } })();
     if (!surface || !ctx || !film) { onFailure(); return; }
     let tiles: { canvas: HTMLCanvasElement; aspect: number }[] = [], frame = 0, last = 0, clock = 0, disposed = false;
-    let width = 1, height = 1, ready = false;
+    let width = 1, height = 1, ready = false, failed = false;
+    const fail = () => {
+      if (disposed || failed) return;
+      failed = true;
+      onFailure();
+    };
     const resize = () => {
       width = window.innerWidth; height = window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
@@ -58,14 +63,14 @@ export default function VideoCloudTransition({ video, progress, mobile, onReady,
       frame = requestAnimationFrame(tick);
     };
     const render = () => {
-      if (!ready && progress.current >= .475) sample();
+      if (!ready && !failed && progress.current >= .475) sample();
       draw();
       if (!frame && tiles.length && progress.current > .475 && progress.current < .655 && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(tick); }
     };
     const sample = () => {
-      if (disposed || ready || progress.current < .475 || !film.videoWidth || film.readyState < 2 || film.seeking) return;
+      if (disposed || failed || ready || progress.current < .475 || !film.videoWidth || film.readyState < 2 || film.seeking) return;
       const terminal = mobile ? Math.min(17.75, film.duration - 1 / 24) : film.duration - 1 / 24;
-      if (!Number.isFinite(terminal) || film.currentTime < terminal - .12) return;
+      if (!film.ended && (!Number.isFinite(terminal) || film.currentTime < terminal - .12)) return;
       const next: { canvas: HTMLCanvasElement; aspect: number }[] = [];
       for (let i = 0; i < 8; i++) {
         // Keep larger areas of the original sky; tiny enlarged crops lose all cloud detail.
@@ -74,16 +79,18 @@ export default function VideoCloudTransition({ video, progress, mobile, onReady,
         const tile = document.createElement('canvas'); tile.width = 512; tile.height = Math.round(512 / aspect);
         const paint = tile.getContext('2d'); if (!paint) continue;
         try { paint.drawImage(film, film.videoWidth * x, film.videoHeight * y, cropW, cropH, 0, 0, tile.width, tile.height); }
-        catch { onFailure(); return; }
+        catch { fail(); return; }
         paint.globalCompositeOperation = 'destination-in';
         paint.save(); paint.translate(tile.width / 2, tile.height / 2); paint.scale(tile.width / 2, tile.height / 2);
         const mask = paint.createRadialGradient(0, 0, .06, 0, 0, 1);
         mask.addColorStop(0, '#fff'); mask.addColorStop(.5, '#fff'); mask.addColorStop(.78, '#ffffffaa'); mask.addColorStop(1, '#ffffff00');
         paint.fillStyle = mask; paint.fillRect(-1, -1, 2, 2); paint.restore(); next.push({ canvas: tile, aspect });
       }
-      if (!next.length) { onFailure(); return; }
-      tiles = next; render();
-      if (!ready) { ready = true; onReady(); }
+      if (!next.length) { fail(); return; }
+      tiles = next;
+      ready = true;
+      render();
+      onReady();
     };
     const visibility = () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0; } else render(); };
     registerDraw(render);

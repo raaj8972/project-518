@@ -3,12 +3,12 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import VideoCloudTransition from '../src/components/cinematic/VideoCloudTransition';
-let root: Root, host: HTMLDivElement, film: HTMLVideoElement, time: number;
+let root: Root, host: HTMLDivElement, film: HTMLVideoElement, time: number, ended: boolean;
 let frames: Map<number, FrameRequestCallback>, id: number;
 let contexts: { drawImage: ReturnType<typeof vi.fn> }[];
 beforeEach(() => {
   (globalThis as Record<string,unknown>).IS_REACT_ACT_ENVIRONMENT=true;
-  frames=new Map();id=0;contexts=[];time=0;
+  frames=new Map();id=0;contexts=[];time=0;ended=false;
   vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>{frames.set(++id,cb);return id;});
   vi.stubGlobal('cancelAnimationFrame',(key:number)=>frames.delete(key));
   vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(()=>{
@@ -16,7 +16,7 @@ beforeEach(() => {
     contexts.push(context);return context as unknown as CanvasRenderingContext2D;
   });
   film=document.createElement('video');
-  Object.defineProperties(film,{videoWidth:{value:1280},videoHeight:{value:720},readyState:{value:2},duration:{value:10},currentTime:{get:()=>time},seeking:{value:false}});
+  Object.defineProperties(film,{videoWidth:{value:1280},videoHeight:{value:720},readyState:{value:2},duration:{value:10},currentTime:{get:()=>time},ended:{get:()=>ended},seeking:{value:false}});
   host=document.createElement('div');document.body.append(host);root=createRoot(host);
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -51,4 +51,34 @@ it('reports an unavailable 2D compositor so the homepage can open without a stuc
   const onFailure = vi.fn();
   await act(async () => root.render(<VideoCloudTransition video={{current:film}} progress={{current:.55}} mobile onReady={vi.fn()} onFailure={onFailure} registerDraw={vi.fn()} />));
   expect(onFailure).toHaveBeenCalledOnce(); expect(frames.size).toBe(0);
+});
+
+it('samples once without recursing when render() is triggered at 73% (.475) and throughout handoff', async () => {
+  let draw: (() => void) | null = null;
+  const onReady = vi.fn();
+  const progress = { current: 0 };
+  await act(async () => root.render(<VideoCloudTransition video={{ current: film }} progress={progress} mobile={false} onReady={onReady} onFailure={vi.fn()} registerDraw={(fn) => { draw = fn; }} />));
+  expect(onReady).not.toHaveBeenCalled();
+
+  progress.current = 0.475;
+  time = 9.86;
+  await act(async () => draw?.());
+  expect(onReady).toHaveBeenCalledTimes(1);
+  expect(contexts.flatMap(c => c.drawImage.mock.calls).filter(call => call[0] === film)).toHaveLength(8);
+
+  progress.current = 0.5;
+  await act(async () => draw?.());
+  expect(onReady).toHaveBeenCalledTimes(1);
+  expect(contexts.flatMap(c => c.drawImage.mock.calls).filter(call => call[0] === film)).toHaveLength(8);
+  expect(frames.size).toBe(1);
+});
+
+it('samples final clouds if the video ends slightly before the duration cutoff', async () => {
+  const onReady = vi.fn();
+  await act(async () => root.render(<VideoCloudTransition video={{ current: film }} progress={{ current: 0.48 }} mobile={false} onReady={onReady} onFailure={vi.fn()} registerDraw={vi.fn()} />));
+  expect(onReady).not.toHaveBeenCalled();
+  time = 9.75;
+  ended = true;
+  await act(async () => film.dispatchEvent(new Event('ended')));
+  expect(onReady).toHaveBeenCalledTimes(1);
 });
