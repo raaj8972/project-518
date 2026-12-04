@@ -140,7 +140,7 @@ it('preloads the film during the title animation and starts autoplay cleanly whe
   await mount();
   const film = host.querySelector<HTMLVideoElement>('video')!;
   const title = host.querySelector('h1');
-  expect(film.getAttribute('src')).toContain('ricorrenza-desktop-v2.mp4');
+  expect(film.getAttribute('src')).toContain('ricorrenza-desktop-v3.mp4');
   expect(film.preload).toBe('auto');
   expect(host.querySelector('[data-cinematic-overlay]')?.getAttribute('data-logo-prelude-active')).toBe('true');
   expect(mocks.play).not.toHaveBeenCalled();
@@ -354,7 +354,7 @@ it('uses the mobile film source on modern four-core, 4GB phones', async () => {
   try {
     await mount();
     expect(host.querySelector('[data-intro-mode]')?.getAttribute('data-intro-mode')).toBe('video');
-    expect(host.querySelector('video')?.getAttribute('src')).toBe('/media/cinematic/ricorrenza-mobile-v2.mp4');
+    expect(host.querySelector('video')?.getAttribute('src')).toBe('/media/cinematic/ricorrenza-mobile-v3.mp4');
   } finally {
     delete (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   }

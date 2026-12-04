@@ -21,7 +21,7 @@ function Preview() {
   const frame = useRef<HTMLIFrameElement>(null);
   const frameObserver = useRef<ResizeObserver>();
   const year = Number(BRAND_YEAR);
-  const artists = useMemo(() => createArtistDemo(year).map(artist=>shortClips?{...artist,stage_media_mode:'clips' as const,stage_clip_urls:['/media/cinematic/ricorrenza-mobile-v2.mp4'],desktop_stage_clip_urls:['/media/cinematic/ricorrenza-desktop-v2.mp4']}:artist), [year,shortClips]);
+  const artists = useMemo(() => createArtistDemo(year).map(artist=>shortClips?{...artist,stage_media_mode:'clips' as const,stage_clip_urls:['/media/cinematic/ricorrenza-mobile-v3.mp4'],desktop_stage_clip_urls:['/media/cinematic/ricorrenza-desktop-v3.mp4']}:artist), [year,shortClips]);
   const [draft,setDraft]=useState(()=>createArtistDemo(year)[1]);
   const onlyPast = empty || params.has('empty');
   const scale = Math.min(1, Math.max(260, available) / viewport);

@@ -5,7 +5,7 @@ export const INTRO_FALLBACK_KEY = 'rico:intro-fallback:v1';
 export const INTRO_STATIC_EVENT = 'rico:static-experience';
 export const INTRO_PHASE_EVENT = 'rico:intro-phase';
 export const INTRO_LIMITS = { probe: 5000, videoStart: 15000, sceneStart: 20000, transition: 20000, seek: 4000 } as const;
-export const INTRO_VIDEO_TYPE = 'video/mp4; codecs="avc1.64001F"';
+export const INTRO_VIDEO_TYPE = 'video/mp4; codecs="avc1.640028"';
 
 /** A background tab must not consume the user's loading allowance. */
 export function visibleTimeout(callback: () => void, milliseconds: number) {
@@ -68,7 +68,7 @@ export async function supportsCinematicIntro(mobile: boolean, requireGraphics = 
   if (!navigator.mediaCapabilities?.decodingInfo) return true;
   try {
     const info = await navigator.mediaCapabilities.decodingInfo({
-      type: 'file', video: { contentType: INTRO_VIDEO_TYPE, width: mobile ? 720 : 1280, height: mobile ? 1280 : 720, bitrate: 3_400_000, framerate: 24 },
+      type: 'file', video: { contentType: INTRO_VIDEO_TYPE, width: mobile ? 1080 : 1920, height: mobile ? 1920 : 1080, bitrate: mobile ? 5_200_000 : 9_500_000, framerate: 24 },
     });
     // powerEfficient is only a browser estimate. Supported, smooth decoding
     // should still show the film on the bounded mobile quality tier.

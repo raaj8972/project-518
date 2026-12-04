@@ -28,9 +28,9 @@ Preserved full flow for restoration:
 4. Under full fog cover, the live rigged warden is placed inside the existing 3D hall. It walks toward the portal with its skeletal gait and cape tracks; emerald energy activates, and the third-person camera travels through it.
 5. Portal wash reveals the same mounted Home at its hero. Home/HomeHero/Navbar content and links are preserved.
 
-Desktop source: `/Users/raaj/Downloads/gemini_generated_video_191F4F93_gwr_video_mvp.MP4` (10s, 1280×720, 24fps). Runtime export: `public/media/cinematic/ricorrenza-desktop-v2.mp4` (short-GOP H.264, four-frame keyframe spacing, fast-start, muted).
+Desktop source: `/Users/raaj/Downloads/gemini_generated_video_191F4F93_gwr_video_mvp.MP4` (10s, 1280×720, 24fps). Runtime export: `public/media/cinematic/ricorrenza-desktop-v3.mp4` (1920×1080 HD, 9.5 Mbps, 2s GOP H.264 High L4.0 with B-frames, fast-start, muted).
 
-Mobile source: `/Users/raaj/Downloads/watermark-removed-gemini_generated_video_1D7EEE4E.mp4`. Runtime uses the seek-optimized `ricorrenza-mobile-v2.mp4`, trimmed to 17.792s with its last displayed source frame at 17.75s. No artificial tail is included. Both originals are unchanged.
+Mobile source: `/Users/raaj/Downloads/watermark-removed-gemini_generated_video_1D7EEE4E.mp4`. Runtime uses `ricorrenza-mobile-v3.mp4` (1080×1920 HD, 5.2 Mbps, 2s GOP H.264 High L4.0 with B-frames, trimmed to 17.792s with its last displayed source frame at 17.75s). No artificial tail is included. Both originals are unchanged.
 
 Source selection is device based (Android/iOS/iPadOS detection), so rotating a phone does not unexpectedly switch to the desktop clip. Narrow desktop browser windows still use the desktop video. Asset selection is in `introFlow.ts`.
 
@@ -48,11 +48,11 @@ Cloud rendering is in `VideoCloudTransition.tsx`. It samples only a decoded endp
 
 A diagnosed readiness timer bug previously replaced a successfully loaded 3D scene with a fallback image. The timer cancels on readiness and rechecks the ready ref before firing. A dedicated 25-second regression test protects it. Actual renderer failure now opens the real Home automatically.
 
-Rebuild original-frame, short-GOP exports on macOS (no generated tail):
+Rebuild 1080p HD autoplay exports on macOS (no generated tail):
 
 ```sh
-swift scripts/prepare-cinematic-video.swift /Users/raaj/Downloads/watermark-removed-gemini_generated_video_1D7EEE4E.mp4 public/media/cinematic/ricorrenza-mobile-v2.mp4 17.75
-swift scripts/prepare-cinematic-video.swift /Users/raaj/Downloads/gemini_generated_video_191F4F93_gwr_video_mvp.MP4 public/media/cinematic/ricorrenza-desktop-v2.mp4
+swift scripts/prepare-cinematic-video.swift /Users/raaj/Downloads/watermark-removed-gemini_generated_video_1D7EEE4E.mp4 public/media/cinematic/ricorrenza-mobile-v3.mp4 17.75
+swift scripts/prepare-cinematic-video.swift /Users/raaj/Downloads/gemini_generated_video_191F4F93_gwr_video_mvp.MP4 public/media/cinematic/ricorrenza-desktop-v3.mp4
 ```
 
 Validation: source frames inspected for both films; TypeScript, focused media/controller/flow/lifecycle tests and production build checked. Native Safari previously verified video scrubbing, reverse and live Home reveal; physical iOS/Android performance profiling is still outstanding. The earlier procedural 3D art is retained as requested, with its original artistic limitations described in cinematic-3d-prototype.md.

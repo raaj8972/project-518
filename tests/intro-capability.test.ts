@@ -47,7 +47,7 @@ it('checks the actual portrait codec budget and releases the probe context immed
   const browser = supportedBrowser(); expect(await supportsCinematicIntro(true)).toBe(true);
   expect(browser.getContext).toHaveBeenCalledWith('webgl2', expect.objectContaining({failIfMajorPerformanceCaveat:true}));
   expect(browser.loseContext).toHaveBeenCalledOnce();
-  expect(browser.decode).toHaveBeenCalledWith({ type: 'file', video: { contentType: 'video/mp4; codecs="avc1.64001F"', width: 720, height: 1280, bitrate: 3400000, framerate: 24 } });
+  expect(browser.decode).toHaveBeenCalledWith({ type: 'file', video: { contentType: 'video/mp4; codecs="avc1.640028"', width: 1080, height: 1920, bitrate: 5200000, framerate: 24 } });
 });
 it.each([{ supported: false, smooth: false, powerEfficient: false }, { supported: true, smooth: false, powerEfficient: true }])('bypasses unsupported or choppy mobile decoding: %j', async info => {
   const browser = supportedBrowser(); browser.decode.mockResolvedValue(info);

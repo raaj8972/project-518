@@ -5,8 +5,8 @@ it('selects the two user-provided clips by device, preserving phone landscape an
  expect(isMobileViewer({userAgent:'Mozilla Android Mobile'})).toBe(true);
  expect(isMobileViewer({userAgent:'Mozilla Macintosh',maxTouchPoints:5})).toBe(true);
  expect(isMobileViewer({userAgent:'Mozilla Macintosh',maxTouchPoints:0})).toBe(false);
- expect(introAssets(true).video).toContain('mobile-v2');
- expect(introAssets(false).video).toContain('desktop-v2');
+ expect(introAssets(true).video).toContain('mobile-v3');
+ expect(introAssets(false).video).toContain('desktop-v3');
 });
 it('covers the frozen video with falling clouds before revealing the existing 3D approach and portal', () => {
  expect(introFlow(.58).scene).toBe(0);

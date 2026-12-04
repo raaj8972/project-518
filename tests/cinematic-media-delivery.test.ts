@@ -3,8 +3,8 @@ import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 
 it.each([
-  ['https://ricorrenza.fun/media/cinematic/ricorrenza-mobile-v2.mp4', {}],
-  ['https://ricorrenza.fun/media/cinematic/ricorrenza-desktop-v2.mp4', { Range: 'bytes=0-2047' }],
+  ['https://ricorrenza.fun/media/cinematic/ricorrenza-mobile-v3.mp4', {}],
+  ['https://ricorrenza.fun/media/cinematic/ricorrenza-desktop-v3.mp4', { Range: 'bytes=0-2047' }],
   ['https://ricorrenza.fun/other-media', { Range: 'bytes=100-200' }],
 ])('leaves streaming/range delivery to the browser/CDN for %s', (url, headers) => {
   const handlers = new Map<string, (event: unknown) => void>(), caches = { match: vi.fn(), open: vi.fn() };

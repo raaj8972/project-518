@@ -8,8 +8,8 @@ export function isMobileViewer(nav: { userAgent: string; maxTouchPoints?: number
   return nav.userAgentData?.mobile === true || /Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent) || (/Macintosh/i.test(nav.userAgent) && (nav.maxTouchPoints ?? 0) > 1);
 }
 export function introAssets(mobile: boolean) {
-  return mobile ? { video: '/media/cinematic/ricorrenza-mobile-v2.mp4', poster: '/media/cinematic/ricorrenza-start-v1.webp' }
-    : { video: '/media/cinematic/ricorrenza-desktop-v2.mp4', poster: '/media/cinematic/ricorrenza-desktop-start-v1.webp' };
+  return mobile ? { video: '/media/cinematic/ricorrenza-mobile-v3.mp4', poster: '/media/cinematic/ricorrenza-start-v2.webp' }
+    : { video: '/media/cinematic/ricorrenza-desktop-v3.mp4', poster: '/media/cinematic/ricorrenza-desktop-start-v2.webp' };
 }
 export function introFlow(p: number) {
   return {
