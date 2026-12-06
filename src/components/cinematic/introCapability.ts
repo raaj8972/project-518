@@ -86,3 +86,30 @@ export function publishIntroPhase(phase?: string) {
   if (phase) html.dataset.cinematicIntro = phase; else delete html.dataset.cinematicIntro;
   window.dispatchEvent(new Event(INTRO_PHASE_EVENT));
 }
+
+let scrollLockCount = 0;
+let savedHtmlOverflow = '';
+let savedBodyOverflow = '';
+
+/** Reference-counted scroll lock so nested intro layers never snapshot and restore `'hidden'`. */
+export function acquireDocumentScrollLock(): () => void {
+  const html = document.documentElement;
+  const body = document.body;
+  if (scrollLockCount === 0) {
+    savedHtmlOverflow = html.style.overflow;
+    savedBodyOverflow = body.style.overflow;
+  }
+  scrollLockCount += 1;
+  html.style.overflow = 'hidden';
+  body.style.overflow = 'hidden';
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    scrollLockCount = Math.max(0, scrollLockCount - 1);
+    if (scrollLockCount === 0) {
+      html.style.overflow = savedHtmlOverflow;
+      body.style.overflow = savedBodyOverflow;
+    }
+  };
+}

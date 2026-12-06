@@ -6,7 +6,7 @@ import VideoCloudTransition from './VideoCloudTransition';
 import RicorrenzaPrelude from './RicorrenzaPrelude';
 import { useCoreData } from '../../context/CoreDataContext';
 import { getPortalLogoUrl } from './portalLogoUrl';
-import { getIntroPolicy, INTRO_LIMITS, publishIntroPhase, rememberIntroFallback, savedIntroFallback, supportsCinematicIntro, visibleTimeout } from './introCapability';
+import { acquireDocumentScrollLock, getIntroPolicy, INTRO_LIMITS, publishIntroPhase, rememberIntroFallback, savedIntroFallback, supportsCinematicIntro, visibleTimeout } from './introCapability';
 import { canLookAround, createInlineLook } from './inlineLook';
 import { canPlayDocumentIntro, markDocumentIntroPlayed } from './documentIntro';
 import { INTRO_PORTAL_ENABLED } from './introConfig';
@@ -219,10 +219,7 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
     }
 
     let disposed = false, handoffFrame = 0;
-    const html = document.documentElement, body = document.body;
-    const htmlOverflow = html.style.overflow, bodyOverflow = body.style.overflow;
-    html.style.overflow = 'hidden';
-    body.style.overflow = 'hidden';
+    const releaseScrollLock = acquireDocumentScrollLock();
 
     const page = home.current!, film = overlay.current!;
     const previousRestoration = window.history.scrollRestoration;
@@ -354,8 +351,7 @@ export default function CinematicHome({ children, portalEnabled = INTRO_PORTAL_E
       cloudHeld.current = false;
       updateVisual.current = () => {};
       startHandoff.current = () => {};
-      html.style.overflow = htmlOverflow;
-      body.style.overflow = bodyOverflow;
+      releaseScrollLock();
       window.history.scrollRestoration = previousRestoration;
       page.style.transform = ''; page.style.opacity = ''; page.inert = false; page.removeAttribute('aria-hidden');
       publishIntroPhase();

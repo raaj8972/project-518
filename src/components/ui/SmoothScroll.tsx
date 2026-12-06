@@ -37,8 +37,9 @@ export const SmoothScroll: React.FC<{ children: React.ReactNode }> = ({ children
       if (document.hidden || isIntroActive()) {
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null;
-      } else if (!disposed && frame === null) {
-        frame = requestAnimationFrame(raf);
+      } else if (!disposed) {
+        (lenis as { resize?: () => void }).resize?.();
+        if (frame === null) frame = requestAnimationFrame(raf);
       }
     };
     document.addEventListener('visibilitychange', syncVisibility);

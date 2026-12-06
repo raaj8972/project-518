@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import TitleAtmosphere from './TitleAtmosphere';
 import IntroWebWipe from './IntroWebWipe';
+import { acquireDocumentScrollLock } from './introCapability';
 import './RicorrenzaPrelude.css';
 
 export const LOGO_PRELUDE_MS = 5000;
@@ -46,9 +47,7 @@ export default function RicorrenzaPrelude({ onComplete }: { onComplete: () => vo
   const coverTitle = useCallback(() => setWebCovered(true), []);
 
   useLayoutEffect(() => {
-    const html = document.documentElement, body = document.body;
-    const htmlOverflow = html.style.overflow, bodyOverflow = body.style.overflow;
-    html.style.overflow = 'hidden'; body.style.overflow = 'hidden';
+    const releaseScrollLock = acquireDocumentScrollLock();
     const blockScroll = (event: Event) => { if (event.cancelable) event.preventDefault(); };
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); finish(); }
@@ -60,7 +59,7 @@ export default function RicorrenzaPrelude({ onComplete }: { onComplete: () => vo
     window.addEventListener('touchmove', blockScroll, options);
     window.addEventListener('keydown', keydown, true);
     return () => {
-      html.style.overflow = htmlOverflow; body.style.overflow = bodyOverflow;
+      releaseScrollLock();
       window.removeEventListener('wheel', blockScroll, true);
       window.removeEventListener('touchmove', blockScroll, true);
       window.removeEventListener('keydown', keydown, true);

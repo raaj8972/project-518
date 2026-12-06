@@ -616,10 +616,11 @@ select:-webkit-autofill:focus {
 
 html {
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
-  overflow-x: hidden;
+  overflow-x: clip;
   min-width: 320px;
 }
 
