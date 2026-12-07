@@ -14,7 +14,7 @@ export const AdminPasscodesPanel = ({ section='council', active=true }: { sectio
   const [password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[batch,setBatch]=useState('');
   const [rows,setRows]=useState<{batch:string;updated_at:string}[]>([]),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
   const [notice,setNotice]=useState<{error:boolean;text:string}|null>(null);
-  const load=async()=>{setLoading(true);try{const {data,error}=await supabase.from('batch_crs').select('batch,updated_at').order('batch');if(error)throw error;setRows(data||[]);}catch(error:any){setNotice({error:true,text:error.message||'Could not load CR accounts.'});}finally{setLoading(false);}};
+  const load=async()=>{setLoading(true);setNotice(previous=>previous?.error?null:previous);try{const data=await portalPasswordRequest(await getValidToken(),{action:'list',portal:'cr'});setRows(Array.isArray(data?.rows)?data.rows:[]);}catch(error:any){setNotice({error:true,text:error.message||'Could not load CR accounts.'});}finally{setLoading(false);}};
   useEffect(()=>{if(section==='cr'&&isOwner())void load();},[section]);
   if(!isOwner())return <p>Only owners can manage portal credentials.</p>;
   const reset=()=>{setPassword('');setConfirm('');};

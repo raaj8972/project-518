@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowUpRight, CalendarCheck, ChevronDown, Eye, EyeOff, Lock, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { readApiJson } from '../utils/readApiJson';
 import { BRAND_NAME, BRAND_YEAR } from '../constants/brand';
 import { useData } from '../context/DataContext';
 import { useToast } from '../components/ToastProvider';
@@ -35,8 +36,7 @@ export const CoordinatorLogin = () => {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ eventId: selectedEvent.id, password }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Sign-in failed. Check your access code.');
+      const result = await readApiJson<{ token_hash: string; type?: any }>(response, 'Sign-in failed. Check your access code.');
       const { data: verified, error: authError } = await supabase.auth.verifyOtp({ token_hash: result.token_hash, type: result.type || 'magiclink' });
       if (authError || !verified.session) throw authError || new Error('Could not establish your session. Please try again.');
       const session = {

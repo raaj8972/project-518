@@ -8,6 +8,7 @@ import { toast } from 'react-hot-toast';
 import { BRAND_NAME, BRAND_YEAR } from '../constants/brand';
 import { SEO } from '../components/SEO';
 import { StaffPortalLayout } from '../components/StaffPortalLayout';
+import { readApiJson } from '../utils/readApiJson';
 
 export const CRLogin: React.FC = () => {
   const navigate = useNavigate();
@@ -40,8 +41,7 @@ export const CRLogin: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ batch: selectedBatch, password }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Sign-in failed. Check your batch PIN or password.');
+      const result = await readApiJson<{ token_hash: string; type?: any }>(response, 'Sign-in failed. Check your batch PIN or password.');
       const { error: authError } = await supabase.auth.verifyOtp({ token_hash: result.token_hash, type: result.type || 'magiclink' });
       if (authError) throw authError;
       const session = {

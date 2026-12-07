@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useData } from '../../context/DataContext';
 import { useEventsData } from '../../context/EventsContext';
 import { AICoordinatorScanner } from './coordinator/AICoordinatorScanner';
+import { readApiJson } from '../../utils/readApiJson';
 
 type Extracted = {event_name:string;coordinator_name:string;password:string};
 export function CoordinatorPasswordManagement({active=true}:{active?:boolean}){
@@ -20,7 +21,7 @@ export function CoordinatorPasswordManagement({active=true}:{active?:boolean}){
   const request=useCallback(async(body:object)=>{
     const token=await tokenRef.current();if(!token)throw new Error('Please sign in again.');
     const response=await fetch('/api/coordinator-passwords',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(body)});
-    const result=await response.json();if(!response.ok)throw new Error(result.error||'Unable to complete the password request.');return result;
+    return readApiJson(response,'Unable to complete the password request.');
   },[]);
   const loadStatus=useCallback(async()=>{setStatusLoading(true);try{const result=await request({action:'status'});setStatuses(Object.fromEntries(result.statuses.map((item:any)=>[item.eventId,item])));setStatusError('');}catch(error:any){setStatusError(error.message||'Unable to load current password status.');}finally{setStatusLoading(false);}},[request]);
   const hide=(id:string)=>{const timer=hideTimers.current.get(id);if(timer)clearTimeout(timer);hideTimers.current.delete(id);setRevealed(previous=>{const next={...previous};delete next[id];return next;});};

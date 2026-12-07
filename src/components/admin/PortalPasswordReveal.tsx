@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { readApiJson } from '../../utils/readApiJson';
 export type PasswordPortal='council'|'cr'|'security';
 export async function portalPasswordRequest(token:string|null,body:object){
  if(!token)throw new Error('Sign in again to manage passwords.');
  const response=await fetch('/api/portal-passwords',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(body),cache:'no-store'});
- const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to access password.');return data;
+ return readApiJson(response,'Unable to access password.');
 }
 export function PortalPasswordReveal({portal,identity,active=true,revision=0}:{portal:PasswordPortal;identity:string;active?:boolean;revision?:number}){
  const {getValidToken}=useAuth();

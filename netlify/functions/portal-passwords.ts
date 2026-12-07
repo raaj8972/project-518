@@ -11,6 +11,12 @@ export const handler:Handler=async event=>{
   if(!auth.user||!auth.isOwner)return reply(403,{error:'Only owners can view or change portal passwords.'});
   let body:any;try{body=JSON.parse(event.body||'{}');}catch{return reply(400,{error:'Invalid request.'});}
   if(!['council','cr','security'].includes(body.portal))return reply(400,{error:'Choose a valid portal.'});
+  if(body.action==='list'){
+   if(body.portal!=='cr')return reply(400,{error:'Choose a valid portal.'});
+   const {data,error}=await client.from('batch_crs').select('batch,updated_at').order('batch',{ascending:true});
+   if(error)throw error;
+   return reply(200,{rows:data||[]});
+  }
   const id=body.portal==='council'?'1':body.id;
   if(typeof id!=='string'||!id.trim()||id.length>200)return reply(400,{error:'Choose an account.'});
   if(body.action==='save'){

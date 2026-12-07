@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Mail, Lock, Send, ShieldCheck, ArrowRight, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import { FestivalAccessLayout } from '../components/FestivalAccessLayout';
+import { readApiJson } from '../utils/readApiJson';
 
 type Step = 'email' | 'otp' | 'password' | 'success';
 const ForgotPassword = () => {
@@ -27,9 +28,7 @@ const ForgotPassword = () => {
 
   const request = async (endpoint: string, body: object) => {
     const response = await fetch(`/api/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Unable to complete the request. Please try again.');
-    return data;
+    return readApiJson<Record<string, any>>(response, 'Unable to complete the request. Please try again.');
   };
   const sendCode = async () => {
     if (loading || cooldown > 0) return;

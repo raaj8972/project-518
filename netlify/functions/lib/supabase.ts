@@ -34,5 +34,14 @@ export const getSupabaseClient = (serviceRole = false) => {
   });
 };
 
-// Default instance using service role as most functions need it
-export const supabase = getSupabaseClient(true);
+// Lazy service-role proxy so importing a handler never crashes cold starts when env vars are unset.
+let defaultServiceClient: ReturnType<typeof createClient> | null = null;
+export const supabase = new Proxy({} as ReturnType<typeof createClient>, {
+  get(_target, prop) {
+    if (!defaultServiceClient) {
+      defaultServiceClient = getSupabaseClient(true);
+    }
+    const value = Reflect.get(defaultServiceClient, prop, defaultServiceClient);
+    return typeof value === 'function' ? value.bind(defaultServiceClient) : value;
+  },
+});

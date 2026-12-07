@@ -6,6 +6,7 @@ import { BRAND_NAME, BRAND_YEAR } from '../constants/brand';
 import { SEO } from '../components/SEO';
 import { supabase } from '../lib/supabase';
 import { StaffPortalLayout } from '../components/StaffPortalLayout';
+import { readApiJson } from '../utils/readApiJson';
 
 interface SecurityUserOption { username: string; full_name: string }
 
@@ -40,8 +41,7 @@ export default function SecurityLogin() {
       const response = await fetch('/api/security-login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Unable to sign in. Check your name and PIN/password.');
+      const data = await readApiJson<{ user: any; token_hash: string; type?: any }>(response, 'Unable to sign in. Check your name and PIN/password.');
       const { error: authError } = await supabase.auth.verifyOtp({ token_hash: data.token_hash, type: data.type || 'magiclink' });
       if (authError) throw authError;
       localStorage.setItem('security_user', JSON.stringify(data.user));

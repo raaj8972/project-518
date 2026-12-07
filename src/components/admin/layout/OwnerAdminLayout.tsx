@@ -85,7 +85,7 @@ export function OwnerAdminLayout({ user, isOwner, activeTab, setActiveTab, visib
   const filtered = (query.trim() ? searchTargets : primaryTabs).filter(tab => matches(tab, query));
   const initials = (user?.user_metadata?.full_name || user?.email || 'Admin').split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part: string) => part[0]).join('').toUpperCase();
   const participantWorkspace = participantSections.has(activeTab);
-  const title = participantWorkspace ? 'Registrations & auditions' : active ? ownerSectionName(active) : 'Overview';
+  const title = participantWorkspace ? 'Registrations & auditions' : active ? ownerSectionName(active) : (SITE_FEATURES.adminOverview ? 'Overview' : 'Workspace');
   const websitePage = websitePageForSection(activeTab);
   const year = homepageSettings?.brand_year || BRAND_YEAR;
   const standaloneHeading = !websitePage && activeTab !== 'overview' && !participantWorkspace;

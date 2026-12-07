@@ -2,7 +2,6 @@ import { verifyToken } from './lib/auth-verify';
 import { secureEvent } from './lib/api-security';
 import type { Handler, HandlerEvent, HandlerContext } from '@netlify/functions'
 import { createClient } from '@supabase/supabase-js'
-import { Client } from 'pg'
 
 // This function installs the health_heartbeats table and related policies by executing SQL directly on Postgres.
 // Security: Requires Authorization: Bearer <Supabase access token> of an OWNER (admin_users.role = 'owner').
@@ -116,6 +115,7 @@ const implementation: Handler = async (event: HandlerEvent, _context: HandlerCon
     if (!ownerRow || ownerRow.role !== 'owner') return { statusCode: 403, body: 'Only owner can install heartbeat table' }
 
     // Connect to Postgres and run the SQL
+    const { Client } = await import('pg')
     const client = new Client({ connectionString: DB_URL, ssl: { rejectUnauthorized: false } as any })
     await client.connect()
     try {

@@ -377,6 +377,6 @@ self.addEventListener('message', (event) => {
   
   // Force update check
   if (event.data && event.data.type === 'CHECK_UPDATE') {
-    self.registration.update();
+    Promise.resolve(self.registration.update()).catch(() => {});
   }
 });

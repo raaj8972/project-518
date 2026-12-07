@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Lock, RefreshCw, CheckCircle2, ShieldCheck, Eye, EyeOff, AlertTriangle } from 'lucide-react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { readApiJson } from '../utils/readApiJson';
 
 const ResetPassword = () => {
   const [searchParams] = useSearchParams();
@@ -45,19 +46,13 @@ const ResetPassword = () => {
         body: JSON.stringify({ token, newPassword: password }),
       });
 
-      const data = await response.json();
-
-      if (response.ok) {
-        setStatus('success');
-        setMessage(data.message || 'Password has been reset successfully.');
-      } else {
-        setStatus('error');
-        setMessage(data.error || 'Failed to reset password. The link may have expired.');
-      }
+      const data = await readApiJson<{ message?: string }>(response, 'Failed to reset password. The link may have expired.');
+      setStatus('success');
+      setMessage(data.message || 'Password has been reset successfully.');
     } catch (error) {
       console.error('Confirm password reset error:', error);
       setStatus('error');
-      setMessage('An unexpected error occurred. Please check your connection.');
+      setMessage(error instanceof Error ? error.message : 'An unexpected error occurred. Please check your connection.');
     }
   };
 

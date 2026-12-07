@@ -27,3 +27,35 @@ it('encrypts saves and binds the copy to the portal and account',async()=>{
 });
 
 it('accepts numeric PINs without needing an email',async()=>{expect((await run({action:'save',portal:'council',password:'4826'})).statusCode).toBe(200);expect(mocks.rpc.mock.calls[0][1].p_password).toBe('4826');});
+
+it('lists configured CR batches only for owners without reading passwords',async()=>{
+ mocks.verify.mockResolvedValueOnce({user:{id:'admin-id'},isOwner:false});
+ expect((await run({action:'list',portal:'cr'})).statusCode).toBe(403);
+ expect(mocks.from).not.toHaveBeenCalled();
+
+ expect((await run({action:'list',portal:'council'})).statusCode).toBe(400);
+
+ const selectSpy=vi.fn(),orderSpy=vi.fn();
+ mocks.from.mockImplementationOnce(table=>{
+  expect(table).toBe('batch_crs');
+  const builder:any={
+   select:(columns:string)=>{selectSpy(columns);return builder;},
+   order:async(column:string,options?:any)=>{orderSpy(column,options);return {data:[{batch:'2024-2025',updated_at:'2026-11-01T00:00:00Z'}],error:null};},
+  };
+  return builder;
+ });
+ const response=await run({action:'list',portal:'cr'});
+ expect(response.statusCode).toBe(200);
+ expect(response.headers['Cache-Control']).toContain('no-store');
+ expect(selectSpy).toHaveBeenCalledWith('batch,updated_at');
+ expect(orderSpy).toHaveBeenCalledWith('batch',{ascending:true});
+ expect(JSON.parse(response.body)).toEqual({rows:[{batch:'2024-2025',updated_at:'2026-11-01T00:00:00Z'}]});
+});
+
+it('returns 500 if listing CR batches fails in the database',async()=>{
+ mocks.from.mockImplementationOnce(()=>({
+  select:()=>({order:async()=>({data:null,error:new Error('db unavailable')})}),
+ }));
+ const response=await run({action:'list',portal:'cr'});
+ expect(response.statusCode).toBe(500);
+});

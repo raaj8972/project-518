@@ -1,6 +1,7 @@
 import { uploadPdfBrandAsset, removePdfBrandAsset } from './pdfBranding';
 import { supabase } from '../lib/supabase';
 import { generateRegistrationReceiptPDF } from '../utils/pdfExport';
+import { readApiJson } from '../utils/readApiJson';
 import type { Registration } from '../types/data';
 
 export interface EmailProgress {
@@ -156,8 +157,11 @@ export const adminDataService = {
       onProgress?.({ pct: 95, stage: 'Finalizing...' });
 
       if (!res.ok) {
-        const err = await res.json();
-        return { success: false, error: err.error || 'Server error' };
+        try {
+          await readApiJson(res, 'Server error');
+        } catch (err: any) {
+          return { success: false, error: err?.message || 'Server error' };
+        }
       }
       
       return { success: true };

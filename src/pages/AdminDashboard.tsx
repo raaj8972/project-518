@@ -80,12 +80,17 @@ export const AdminDashboard: React.FC = () => {
     homepageSettings,
   } = useData();
   const navigate = useNavigate();
-  // Derive activeTab from URL path: /admin/schedule → 'schedule', /admin → 'overview'
+  const defaultTab: TabType = SITE_FEATURES.adminOverview ? 'overview' : 'homepage';
+  // Derive activeTab from URL path: /admin/schedule → 'schedule', /admin → defaultTab
   const location = useLocation();
   const activeTab: TabType = useMemo(() => {
     const path = location.pathname.replace(/^\/admin\/?/, '').replace(/\/$/, '');
-    return (path === 'face-indexing' ? 'gallery' : path === 'protection-center' ? 'overview' : legacyAccessSections[path] ? 'security' : path || 'overview') as TabType;
-  }, [location.pathname]);
+    if (path === 'face-indexing') return 'gallery';
+    if (path === 'protection-center') return defaultTab;
+    if (legacyAccessSections[path]) return 'security';
+    if (!SITE_FEATURES.adminOverview && (!path || path === 'overview')) return defaultTab;
+    return (path || defaultTab) as TabType;
+  }, [location.pathname, defaultTab]);
 
   useEffect(() => {
     const oldTab=location.pathname.replace(/^\/admin\/?/, '').replace(/\/$/, '');
@@ -96,7 +101,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Navigate-based tab setter (replaces old localStorage-based setActiveTab)
   const setActiveTab = useCallback((tab: TabType) => {
-    const targetPath = tab === 'overview' ? '/admin' : `/admin/${tab}`;
+    const targetPath = tab === 'overview' && SITE_FEATURES.adminOverview ? '/admin' : `/admin/${tab}`;
     navigate(targetPath);
   }, [navigate]);
   const [autoLogoutEnabled, setAutoLogoutEnabled] = useLocalStorage<boolean>('admin_auto_logout', false);
@@ -409,7 +414,7 @@ export const AdminDashboard: React.FC = () => {
     if (!isOwner && visibleTabs.length === 0) return;
     if (isOwner && (activeTab === 'faculty' || activeTab === 'core-team')) return;
     if (!ids.has(activeTab)) {
-      setActiveTab(visibleTabs[0]?.id || 'overview');
+      setActiveTab(visibleTabs[0]?.id || defaultTab);
     }
   }, [authLoading, dataLoading, isAuthenticated, user, myPermissions, isOwner, isAdmin, visibleTabs, activeTab, setActiveTab]);
 
@@ -460,7 +465,7 @@ export const AdminDashboard: React.FC = () => {
                 <p className="text-gray-600">Your account is authenticated but doesn’t have access to any admin sections yet. Please contact the owner to grant permissions.</p>
               </div>
             )}
-            {isOwner && activeTab === 'overview' && <OwnerOverview
+            {isOwner && SITE_FEATURES.adminOverview && activeTab === 'overview' && <OwnerOverview
               name={user?.user_metadata?.full_name}
               navigationOrder={siteSettings?.navigation_order}
               festivalYear={homepageSettings?.brand_year || undefined}

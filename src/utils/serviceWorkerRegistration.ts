@@ -37,18 +37,78 @@ if (typeof window !== 'undefined') {
   });
 }
 
+const SW_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
+const SW_WAKE_DELAY_MS = 5 * 1000;
+let swUpdateIntervalId: ReturnType<typeof setInterval> | null = null;
+let swWakeTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+function canFetchServiceWorker(): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    return false;
+  }
+  return true;
+}
+
+export async function safeUpdateServiceWorker(
+  registration: Pick<ServiceWorkerRegistration, 'update'>
+): Promise<boolean> {
+  if (!canFetchServiceWorker()) {
+    return false;
+  }
+
+  try {
+    await registration.update();
+    return true;
+  } catch (error) {
+    console.debug('[SW] Skipping transient Service Worker update failure:', error);
+    return false;
+  }
+}
+
 export function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
+    const startRegistration = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        window.addEventListener('online', startRegistration, { once: true });
+        return;
+      }
+
       navigator.serviceWorker
-        .register('/service-worker.js')
+        .register('/service-worker.js', { updateViaCache: 'none' })
         .then((registration) => {
           console.log('[SW] Service Worker registered:', registration.scope);
-          
-          // Check for updates periodically
-          setInterval(() => {
-            registration.update();
-          }, 60000); // Check every minute
+
+          if (swUpdateIntervalId !== null) {
+            clearInterval(swUpdateIntervalId);
+          }
+          if (swWakeTimeoutId !== null) {
+            clearTimeout(swWakeTimeoutId);
+            swWakeTimeoutId = null;
+          }
+
+          let lastCheckAt = Date.now();
+          swUpdateIntervalId = setInterval(() => {
+            const now = Date.now();
+            const elapsed = now - lastCheckAt;
+            lastCheckAt = now;
+
+            // Delay briefly after OS sleep/wake so Wi-Fi/DNS can reconnect before fetching /service-worker.js
+            if (elapsed > SW_UPDATE_INTERVAL_MS + 30_000) {
+              if (swWakeTimeoutId !== null) {
+                clearTimeout(swWakeTimeoutId);
+              }
+              swWakeTimeoutId = setTimeout(() => {
+                swWakeTimeoutId = null;
+                void safeUpdateServiceWorker(registration);
+              }, SW_WAKE_DELAY_MS);
+              return;
+            }
+
+            void safeUpdateServiceWorker(registration);
+          }, SW_UPDATE_INTERVAL_MS);
 
           // Handle updates
           registration.addEventListener('updatefound', () => {
@@ -67,9 +127,12 @@ export function registerServiceWorker() {
           });
         })
         .catch((error) => {
-          console.error('[SW] Service Worker registration failed:', error);
-          if (error.message && error.message.includes('MIME type')) {
-             console.error('[SW] MIME type mismatch. Ensure server sends application/javascript for /service-worker.js');
+          const message = error instanceof Error ? error.message : String(error ?? '');
+          if (message.includes('MIME type')) {
+            console.error('[SW] Service Worker registration failed:', error);
+            console.error('[SW] MIME type mismatch. Ensure server sends application/javascript for /service-worker.js');
+          } else {
+            console.warn('[SW] Service Worker registration skipped after transient error:', error);
           }
         });
 
@@ -77,7 +140,13 @@ export function registerServiceWorker() {
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         window.location.reload();
       });
-    });
+    };
+
+    if (document.readyState === 'complete') {
+      startRegistration();
+    } else {
+      window.addEventListener('load', startRegistration, { once: true });
+    }
   }
 }
 

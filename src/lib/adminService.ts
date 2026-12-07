@@ -2,6 +2,7 @@
 
 import { dualInsert, dualUpdate, dualRead } from './dualDb';
 import { isMasterOwner } from '../constants/owners';
+import { readApiJson } from '../utils/readApiJson';
 
 
 export interface AdminPermissions {
@@ -44,15 +45,11 @@ export const AdminService = {
    */
   async inviteAdmin(email: string, displayName: string, role: 'owner' | 'admin', allowedPages: string[], token: string) {
     const response = await fetch('/api/create-admin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ email: email.trim().toLowerCase(), displayName, role, allowedPages }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not send admin invitation');
-    return result as { success: boolean; invitation: { id: string; email: string }; delivery: string; message: string };
+    return readApiJson<{ success: boolean; invitation: { id: string; email: string }; delivery: string; message: string }>(response, 'Could not send admin invitation');
   },
   async manageInvitations(action: string, payload: Record<string, unknown>, token: string) {
     const response = await fetch('/api/admin-invitations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ action, ...payload }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not update admin access');
-    return result;
+    return readApiJson(response, 'Could not update admin access');
   },
 
 
@@ -97,8 +94,7 @@ export const AdminService = {
   async removeAdmin(userId: string, token?: string): Promise<void> {
     if (!token) throw new Error('Sign in as an owner to remove admin accounts.');
     const response = await fetch('/api/delete-admin-user', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ user_id: userId }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not revoke admin access');
+    await readApiJson(response, 'Could not revoke admin access');
   },
 
   /**

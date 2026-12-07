@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, ArrowUpRight, BarChart3, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { FestivalAccessLayout } from '../components/FestivalAccessLayout';
+import { readApiJson } from '../utils/readApiJson';
 
 export default function CouncilLogin() {
   const [password, setPassword] = useState('');
@@ -23,12 +24,7 @@ export default function CouncilLogin() {
         body: JSON.stringify({ passcode: password })
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || 'Invalid passcode');
-      }
-
-      const data = await res.json();
+      const data = await readApiJson<{ success?: boolean; token?: string }>(res, 'Invalid passcode');
       
       if (!data.success) {
         throw new Error('Authentication failed');

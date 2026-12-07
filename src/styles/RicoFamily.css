@@ -260,10 +260,19 @@
 .family-designer-portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 20%}
 .rico-family-page .family-designer-credit .family-designer-role{font:500 13px/1.5 'Poppins',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#d7d8b7;margin:0 0 10px;text-shadow:none;background:none;-webkit-text-fill-color:currentColor}
 .rico-family-page .family-designer-credit .family-designer-name{font:500 38px/1.2 'Poppins',sans-serif;letter-spacing:.015em;color:#f2dda5;margin:0;text-shadow:none;overflow-wrap:anywhere}
-.family-designer-socials{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:150px}
-.family-designer-socials a{display:grid;place-items:center;width:40px;height:40px;border:1px solid #bda56666;border-radius:3px 9px;color:#e3cf90;background:#20371b55;transition:color .2s,background .2s}
-.family-designer-socials svg{width:18px;height:18px}
-.family-designer-socials a:hover{background:#30492a;color:#e5ffbd}
+.family-designer-socials{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px}
+.family-designer-socials a:not(.family-designer-instagram){display:grid;place-items:center;width:40px;height:40px;border:1px solid #bda56666;border-radius:3px 9px;color:#e3cf90;background:#20371b55;transition:color .2s,background .2s}
+.family-designer-socials a:not(.family-designer-instagram) svg{width:18px;height:18px}
+.family-designer-socials a:not(.family-designer-instagram):hover{background:#30492a;color:#e5ffbd}
+.family-designer-socials a.family-designer-instagram{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;padding:9px 15px 9px 11px;border:1px solid #e4c77b9c;border-radius:4px 12px;text-decoration:none;color:#f7e4aa;background:linear-gradient(135deg,rgba(227,199,122,.22),rgba(32,57,26,.82) 55%,rgba(14,34,20,.92));box-shadow:0 0 22px rgba(228,199,123,.18),inset 0 1px 0 rgba(255,241,196,.24);transition:transform .2s,border-color .2s,background .2s,box-shadow .2s}
+.family-designer-socials a.family-designer-instagram:hover{transform:translateY(-1px);border-color:#f6df98;background:linear-gradient(135deg,rgba(239,211,134,.3),rgba(42,72,33,.9) 55%,rgba(18,43,25,.96));box-shadow:0 6px 26px rgba(228,199,123,.28),inset 0 1px 0 rgba(255,244,210,.34);color:#fff2c9}
+.family-designer-instagram__main{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.family-designer-instagram__badge{display:grid;place-items:center;width:32px;height:32px;flex-shrink:0;border:1px solid #e6cb816e;border-radius:3px 9px;background:rgba(10,24,15,.82);box-shadow:inset 0 1px 0 rgba(255,236,184,.16)}
+.family-designer-instagram__text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.15}
+.family-designer-instagram__label{font:500 10px/1.15 'Poppins',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#d6d4a8}
+.family-designer-instagram__handle{font:600 14px/1.25 'Poppins',sans-serif;letter-spacing:.01em;color:#f8e6ae;white-space:nowrap}
+.family-designer-instagram__arrow{width:16px;height:16px;flex-shrink:0;color:#ebd38e;transition:transform .2s,color .2s}
+.family-designer-socials a.family-designer-instagram:hover .family-designer-instagram__arrow{transform:translate(2px,-2px);color:#fff2c9}
 .family-designer-socials a:focus-visible{outline:2px solid #dddb9b;outline-offset:3px}
-@media(max-width:700px){.rico-family-page .family-designer-strip{padding:100px 18px 20px}.family-designers--multiple{grid-template-columns:minmax(0,1fr)}.family-designer-credit{grid-template-columns:84px minmax(0,1fr) auto;gap:14px;padding:15px}.family-designer-portrait{width:84px;height:102px}.rico-family-page .family-designer-credit .family-designer-role{font-size:11px;letter-spacing:.06em;margin-bottom:9px}.rico-family-page .family-designer-credit .family-designer-name{font-size:30px}.family-designer-socials{max-width:88px;gap:6px}.family-designer-socials a{height:38px;width:38px}}
-@media(prefers-reduced-motion:reduce){.family-designer-socials a{transition:none}}
+@media(max-width:700px){.rico-family-page .family-designer-strip{padding:100px 18px 20px}.family-designers--multiple{grid-template-columns:minmax(0,1fr)}.family-designer-credit{grid-template-columns:84px minmax(0,1fr);gap:12px 14px;padding:15px}.family-designer-portrait{width:84px;height:102px}.rico-family-page .family-designer-credit .family-designer-role{font-size:11px;letter-spacing:.06em;margin-bottom:9px}.rico-family-page .family-designer-credit .family-designer-name{font-size:30px}.family-designer-socials{grid-column:1 / -1;justify-content:flex-start;gap:8px}.family-designer-socials a:not(.family-designer-instagram){height:38px;width:38px}.family-designer-socials a.family-designer-instagram{flex:1 1 220px;max-width:100%;min-height:44px;padding:8px 13px 8px 10px}}
+@media(prefers-reduced-motion:reduce){.family-designer-socials a,.family-designer-instagram__arrow{transition:none}.family-designer-socials a.family-designer-instagram:hover,.family-designer-socials a.family-designer-instagram:hover .family-designer-instagram__arrow{transform:none}}

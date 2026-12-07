@@ -9,6 +9,7 @@ import { BRAND_NAME, BRAND_YEAR } from '../constants/brand';
 import { DEFAULT_BRAND_LOGO, resolveBrandLogoUrl } from '../utils/brandLogo';
 import { isMasterOwner, MASTER_OWNER_EMAILS } from '../constants/owners';
 import { AdminService, type AdminUser } from '../lib/adminService';
+import { readApiJson } from '../utils/readApiJson';
 import '../styles/StaffLogin.css';
 
 const owner: AdminUser = { user_id: 'system-owner', email: MASTER_OWNER_EMAILS[0], role: 'owner', created_at: '' };
@@ -137,8 +138,7 @@ export const Login: React.FC = () => {
       const response = await fetch('/api/request-password-reset', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: repairEmail.trim() }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not send recovery email');
+      const result = await readApiJson<{ message?: string }>(response, 'Could not send recovery email');
       setRepairMessage({ type: 'success', text: result.message || 'Check your email for the 6-digit verification code.' });
     } catch (err: any) { setRepairMessage({ type: 'error', text: err.message }); }
     finally { setRepairLoading(false); }
