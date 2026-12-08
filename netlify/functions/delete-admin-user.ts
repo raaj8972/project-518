@@ -1,7 +1,10 @@
 import type { Handler } from '@netlify/functions';
 import { supabase } from './lib/supabase';
+import { verifyRequestOrigin } from './lib/api-security';
 import { invitationReply as reply,ownerForInvitation } from './lib/admin-invitations';
 export const handler:Handler=async event=>{
+  const deniedOrigin=verifyRequestOrigin(event.headers);
+  if(deniedOrigin)return deniedOrigin;
   if(event.httpMethod!=='POST')return reply(405,{error:'Method not allowed'});
   try{
     const owner=await ownerForInvitation(event,supabase);

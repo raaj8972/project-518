@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
+import { escapeHtml } from '../../utils/safeHtml';
 
 const sanitize = (html: string) => {
   try {
     return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
   } catch {
-    return html;
+    return escapeHtml(html);
   }
 };
 import { useData } from '../../context/DataContext';

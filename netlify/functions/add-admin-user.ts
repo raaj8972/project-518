@@ -52,9 +52,10 @@ const implementation: Handler = async (event) => {
       body: JSON.stringify({ success: true })
     }
   } catch (err: any) {
+    console.error('[add-admin-user] Failed:', err);
     return {
       statusCode: 400,
-      body: JSON.stringify({ error: err.message })
+      body: JSON.stringify({ error: 'Unable to add admin user' })
     }
   }
 }

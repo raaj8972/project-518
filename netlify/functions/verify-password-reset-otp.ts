@@ -1,10 +1,13 @@
 import type { Handler } from '@netlify/functions';
 import crypto from 'node:crypto';
 import { hashResetCode, hashResetToken, normalizeResetEmail, resetHeaders as headers } from './lib/admin-reset';
+import { verifyRequestOrigin } from './lib/api-security';
 import 'dotenv/config';
 
 export const handler: Handler = async (event) => {
   const reply = (statusCode: number, data: object) => ({ statusCode, headers, body: JSON.stringify(data) });
+  const deniedOrigin = verifyRequestOrigin(event.headers, headers);
+  if (deniedOrigin) return deniedOrigin;
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers, body: '' };
   if (event.httpMethod !== 'POST') return reply(405, { error: 'Method not allowed' });
   let input;

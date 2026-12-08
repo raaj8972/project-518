@@ -51,7 +51,7 @@ const implementation: Handler = async (event) => {
     };
   } catch (error: any) {
     console.error('Delete passkey error:', error);
-    return { statusCode: 500, body: JSON.stringify({ error: error.message }) };
+    return { statusCode: 500, body: JSON.stringify({ error: 'Unable to delete passkey' }) };
   }
 };
 

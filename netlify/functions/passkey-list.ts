@@ -53,18 +53,11 @@ const implementation: Handler = async (event) => {
       statusCode: 200,
       body: JSON.stringify({ 
         passkeys,
-        debug: {
-          requestedUserId: userId,
-          authUserId: authUser.id,
-          isOwner,
-          isAdmin,
-          count: passkeys?.length || 0
-        }
       }),
     };
   } catch (error: any) {
     console.error('List passkeys error:', error);
-    return { statusCode: 500, body: JSON.stringify({ error: error.message }) };
+    return { statusCode: 500, body: JSON.stringify({ error: 'Unable to list passkeys' }) };
   }
 };
 

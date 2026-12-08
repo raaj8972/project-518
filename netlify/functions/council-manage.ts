@@ -1,6 +1,7 @@
 import type { Handler } from '@netlify/functions';
 import { getSupabaseClient } from './lib/supabase';
 import { trustedClientIp } from './lib/client-ip';
+import { verifyRequestOrigin } from './lib/api-security';
 import { parseCookie, verifyCouncilSessionToken, getCouncilLogoutCookieHeader } from './lib/council-session';
 
 export const handler: Handler = async event => {
@@ -15,6 +16,8 @@ export const handler: Handler = async event => {
     body: JSON.stringify(statusCode >= 500 ? { error: 'Council service unavailable. Please try again.' } : body)
   });
 
+  const deniedOrigin = verifyRequestOrigin(event.headers);
+  if (deniedOrigin) return deniedOrigin;
   if (event.httpMethod !== 'POST') return reply(405, { error: 'Method not allowed' });
 
   try {
@@ -313,11 +316,25 @@ export const handler: Handler = async event => {
 
       case 'sponsor-update': {
         const { id, updates } = payload || {};
-        if (!id || !updates) return reply(400, { error: 'Sponsor id and updates required' });
-        const { data, error } = await client.from('council_sponsors').update({
-          ...updates,
-          updated_at: new Date().toISOString()
-        }).eq('id', id).select().single();
+        if (!id || !updates || typeof updates !== 'object' || Array.isArray(updates)) {
+          return reply(400, { error: 'Sponsor id and updates required' });
+        }
+        const safeUpdates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        for (const field of ['name', 'tier', 'status', 'contact_person', 'contact_phone', 'contact_email', 'deliverables', 'deliverables_status', 'notes'] as const) {
+          if (updates[field] !== undefined) {
+            safeUpdates[field] = typeof updates[field] === 'string' ? updates[field].trim() || null : updates[field];
+          }
+        }
+        for (const amountField of ['committed_amount', 'received_amount'] as const) {
+          if (updates[amountField] !== undefined) {
+            const parsed = Number(updates[amountField]);
+            if (!Number.isFinite(parsed) || parsed < 0) {
+              return reply(400, { error: `Invalid ${amountField}` });
+            }
+            safeUpdates[amountField] = parsed;
+          }
+        }
+        const { data, error } = await client.from('council_sponsors').update(safeUpdates).eq('id', id).select().single();
         if (error) return reply(500, { error: error.message });
         return reply(200, { success: true, sponsor: data });
       }
@@ -333,7 +350,7 @@ export const handler: Handler = async event => {
       default:
         return reply(400, { error: 'Unknown action' });
     }
-  } catch (err: any) {
-    return reply(500, { error: err.message || 'Council service failure' });
+  } catch {
+    return reply(500, { error: 'Council service failure' });
   }
 };

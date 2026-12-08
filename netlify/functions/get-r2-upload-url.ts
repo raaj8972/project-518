@@ -6,12 +6,11 @@ import { Handler } from '@netlify/functions';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
-const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID;
-const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
-const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
-const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME;
-
 const implementation = async (event) => {
+  const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID;
+  const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
+  const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
+  const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME;
   // Handle CORS
   if (event.httpMethod === 'OPTIONS') {
     return {
@@ -34,9 +33,9 @@ const implementation = async (event) => {
     const client = getSupabaseClient(true);
     const user = await verifyToken(event.headers.authorization, client);
     if (!user) return { statusCode: 401, body: JSON.stringify({ error: 'Sign in before uploading' }) };
-    const { data: settings, error: settingsError } = await client.from('security_settings').select('panic_mode').eq('id', 1).single();
+    const { data: settings, error: settingsError } = await client.from('security_settings').select('*').eq('id', 1).maybeSingle();
     if (settingsError) throw settingsError;
-    if (settings.panic_mode) {
+    if ((settings as any)?.panic_mode || (settings as any)?.panic_mode_enabled) {
       const { data: admin } = await client.from('admin_users').select('role').eq('user_id', user.id).maybeSingle();
       if (admin?.role !== 'owner') return { statusCode: 503, body: JSON.stringify({ error: 'Uploads are temporarily paused' }) };
     }

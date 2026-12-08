@@ -1,22 +1,28 @@
 import { Handler } from '@netlify/functions';
 import { hashResetToken } from './lib/admin-reset';
+import { verifyRequestOrigin } from './lib/api-security';
 
 // Load environment variables for local testing
 import 'dotenv/config';
 
 export const handler: Handler = async (event) => {
   const headers = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
     // 'Access-Control-Allow-Origin': '*' // Restricted by policy,
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
+
+  const deniedOrigin = verifyRequestOrigin(event.headers, headers);
+  if (deniedOrigin) return deniedOrigin;
 
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers, body: '' };
   }
 
   if (event.httpMethod !== 'POST') {
-    return { statusCode: 405, headers, body: 'Method Not Allowed' };
+    return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method Not Allowed' }) };
   }
 
   try {
@@ -88,7 +94,7 @@ export const handler: Handler = async (event) => {
 
     if (updateErr) {
       console.error('[confirm-password-reset] Supabase update error:', updateErr);
-      return { statusCode: 500, headers, body: JSON.stringify({ error: updateErr.message }) };
+      return { statusCode: 500, headers, body: JSON.stringify({ error: 'Unable to update password. Please try again.' }) };
     }
 
     const { error: revokeError } = await supabase.rpc('revoke_user_sessions', { p_user_id:userId });
@@ -100,6 +106,6 @@ export const handler: Handler = async (event) => {
 
   } catch (err: any) {
     console.error('[confirm-password-reset] Fatal error:', err);
-    return { statusCode: 500, headers, body: JSON.stringify({ error: err.message || 'Internal Server Error' }) };
+    return { statusCode: 500, headers, body: JSON.stringify({ error: 'Unable to reset password. Please try again.' }) };
   }
 };

@@ -28,6 +28,39 @@ const publicReads = new Set(['health', 'public-security-settings', 'image-proxy'
 const readRoutes = new Set([...publicReads, 'list-admin-users', 'broadcast-schedule', 'email-provider-status', 'cr-batch-iqmg']);
 const json = (statusCode: number, error: string) => ({ statusCode, body: JSON.stringify({ error }), headers: { 'Content-Type': 'application/json' } });
 const privateHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+
+export function verifyRequestOrigin(
+  headers: Record<string, string | undefined> = {},
+  extraHeaders: Record<string, string> = {}
+) {
+  const origin = headers.origin || headers.Origin;
+  if (!origin) return null;
+  const allowedOrigins = new Set(['https://ricorrenza.fun', 'https://www.ricorrenza.fun']);
+  for (const value of [process.env.APP_URL, process.env.SITE_URL, process.env.URL, process.env.DEPLOY_PRIME_URL, process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`]) {
+    try { if (value) allowedOrigins.add(new URL(value).origin); } catch { /* Ignore invalid configuration. */ }
+  }
+  const local = process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  if (!local && !allowedOrigins.has(origin)) {
+    return { statusCode: 403, headers: { ...privateHeaders, ...extraHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Origin not allowed' }) };
+  }
+  return null;
+}
+
+export async function checkLoginRateLimit(
+  client: any,
+  ip: string,
+  extraHeaders: Record<string, string> = {}
+) {
+  const { data: limit, error: limitError } = await client.rpc('check_rate_limit', { request_ip: ip });
+  if (limitError || !limit || typeof limit.allowed !== 'boolean') {
+    return { statusCode: 503, headers: { ...privateHeaders, ...extraHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Login service unavailable' }) };
+  }
+  if (!limit.allowed) {
+    return { statusCode: 429, headers: { ...privateHeaders, ...extraHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Too many attempts. Please try again later.' }) };
+  }
+  return null;
+}
+
 const metered = new Set(['passkey-challenge', 'passkey-register', 'passkey-login', 'get-r2-upload-url',
   'image-proxy', 'drive-proxy', 'notify-event-update', 'send-confirmation', 'send-rejection', 'send-custom-email', 'email-provider-status', 'coordinator-ai-groups', 'broadcast-schedule', 'cr-batch-iqmg', 'cr-manage-iqmg']);
 
@@ -48,15 +81,8 @@ async function authorize(name: string, event: any) {
   const allowed = name === 'broadcast-schedule' ? ['GET', 'POST'] : readRoutes.has(name) ? ['GET', 'HEAD'] : name === 'delete-r2-file' ? ['POST', 'DELETE'] : ['POST'];
   if (!allowed.includes(method)) return { ...json(405, 'Method not allowed'), headers: { Allow: allowed.join(', ') } };
   if (Buffer.byteLength(event.body || '', event.isBase64Encoded ? 'base64' : 'utf8') > 6 * 1024 * 1024) return json(413, 'Request too large');
-  if (headers.origin || headers.Origin) {
-    const allowedOrigins = new Set(['https://ricorrenza.fun', 'https://www.ricorrenza.fun']);
-    for (const value of [process.env.APP_URL, process.env.SITE_URL, process.env.URL, process.env.DEPLOY_PRIME_URL, process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`]) {
-      try { if (value) allowedOrigins.add(new URL(value).origin); } catch { /* Ignore invalid configuration. */ }
-    }
-    const origin = headers.origin || headers.Origin;
-    const local = process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    if (!local && !allowedOrigins.has(origin)) return json(403, 'Origin not allowed');
-  }
+  const originDenied = verifyRequestOrigin(headers);
+  if (originDenied) return originDenied;
   // Scheduled mail has its own server credential. Manual sends still require assigned page access.
   if (name === 'broadcast-schedule' && method === 'GET' && process.env.CRON_SECRET
     && (headers.authorization || headers.Authorization) === `Bearer ${process.env.CRON_SECRET}`) return null;

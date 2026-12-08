@@ -1,9 +1,12 @@
 import type { Handler } from '@netlify/functions';
 import { getSupabaseClient } from './lib/supabase';
 import { verifyAdmin } from './lib/auth-verify';
+import { verifyRequestOrigin } from './lib/api-security';
 
 export const handler: Handler = async event => {
   const reply = (statusCode: number, body: unknown) => ({ statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(body) });
+  const deniedOrigin = verifyRequestOrigin(event.headers);
+  if (deniedOrigin) return deniedOrigin;
   if (event.httpMethod !== 'POST') return reply(405, { error: 'Method not allowed' });
   try {
     const client = getSupabaseClient(true);

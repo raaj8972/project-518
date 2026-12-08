@@ -1,7 +1,10 @@
 import type { Handler } from '@netlify/functions';
 import { supabase } from './lib/supabase';
+import { verifyRequestOrigin } from './lib/api-security';
 import { invitationHash,invitationReply as reply } from './lib/admin-invitations';
 export const handler:Handler=async event=>{
+  const deniedOrigin=verifyRequestOrigin(event.headers);
+  if(deniedOrigin)return deniedOrigin;
   if(event.httpMethod!=='POST')return reply(405,{error:'Method not allowed'});
   let body;try{body=JSON.parse(event.body||'{}');}catch{return reply(400,{error:'Invalid request'});}
   if(typeof body?.token!=='string'||!/^[a-f0-9]{64}$/.test(body.token)||typeof body?.password!=='string'||body.password.length<8)return reply(400,{error:'Use a valid invitation and a password of at least 8 characters.'});

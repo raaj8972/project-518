@@ -52,7 +52,7 @@ const implementation: Handler = async (event: HandlerEvent, context: HandlerCont
       .select('user_id, email, role')
       .ilike('email', email)
       .maybeSingle()
-    if (findErr) return { statusCode: 400, body: findErr.message }
+    if (findErr) return { statusCode: 400, body: JSON.stringify({ error: 'Unable to look up admin user.' }) }
     if (!adminRow?.user_id) return { statusCode: 400, body: 'Admin user not found. Add admin first.' }
 
     const targetUserId = adminRow.user_id
@@ -81,11 +81,12 @@ const implementation: Handler = async (event: HandlerEvent, context: HandlerCont
     const { error: upsertErr } = await adminClient
       .from('admin_permissions')
       .upsert(insertRow, { onConflict: 'user_id' })
-    if (upsertErr) return { statusCode: 400, body: upsertErr.message }
+    if (upsertErr) return { statusCode: 400, body: JSON.stringify({ error: 'Unable to update admin permissions.' }) }
 
     return { statusCode: 200, body: JSON.stringify({ ok: true, user_id: targetUserId, flags: fullFlags }) }
   } catch (e: any) {
-    return { statusCode: 500, body: e?.message || 'Internal error' }
+    console.error('[grant-permissions] Failed:', e);
+    return { statusCode: 500, body: JSON.stringify({ error: 'Internal error' }) }
   }
 }
 

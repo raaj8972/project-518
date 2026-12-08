@@ -1,10 +1,13 @@
 import type { Handler } from '@netlify/functions';
 import { supabase as client } from './lib/supabase';
 import { verifyAdmin } from './lib/auth-verify';
+import { verifyRequestOrigin } from './lib/api-security';
 
 // Compatibility endpoint for existing signed-in clients. New UI uses email recovery for team accounts.
 export const handler: Handler = async event => {
  const reply=(statusCode:number,data:object)=>({statusCode,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(data)});
+ const deniedOrigin=verifyRequestOrigin(event.headers);
+ if(deniedOrigin)return deniedOrigin;
  if(event.httpMethod!=='POST')return reply(405,{error:'Method not allowed'});
  try{
   const auth=await verifyAdmin(event.headers.authorization||event.headers.Authorization,client);

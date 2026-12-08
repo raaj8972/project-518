@@ -1,4 +1,5 @@
 import { trustedClientIp } from './lib/client-ip';
+import { checkLoginRateLimit, verifyRequestOrigin } from './lib/api-security';
 import type { Handler } from '@netlify/functions';
 import { getSupabaseClient } from './lib/supabase';
 import { createCouncilSessionToken, getCouncilCookieHeader } from './lib/council-session';
@@ -14,15 +15,16 @@ export const handler: Handler = async event => {
     body: JSON.stringify(body)
   });
 
+  const deniedOrigin = verifyRequestOrigin(event.headers);
+  if (deniedOrigin) return deniedOrigin;
   if (event.httpMethod !== 'POST') return reply(405, { error: 'Method not allowed' });
   try {
     const { passcode } = JSON.parse(event.body || '{}');
     if (typeof passcode !== 'string' || passcode.length > 128 || !passcode.trim()) return reply(400, { error: 'Passcode required' });
     const client = getSupabaseClient(true);
     const ip = trustedClientIp(event.headers);
-    const { data: limit, error: limitError } = await client.rpc('check_rate_limit', { request_ip: ip });
-    if (limitError || !limit || typeof limit.allowed !== 'boolean') return reply(503, { error: 'Login service unavailable' });
-    if (!limit.allowed) return reply(429, { error: 'Too many attempts. Please try again later.' });
+    const rateDenied = await checkLoginRateLimit(client, ip);
+    if (rateDenied) return rateDenied;
     const { data: valid, error } = await client.rpc('verify_council_password', { p_password: passcode.trim() });
     if (error) return reply(503, { error: 'Council access is not configured. Apply the repair migration.' });
     if (!valid) { await client.rpc('record_failed_attempt', { request_ip: ip }); return reply(401, { error: 'Invalid passcode' }); }
