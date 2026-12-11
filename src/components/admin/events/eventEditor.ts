@@ -1,5 +1,5 @@
-import type { Event, EventCoordinator } from '../../../types/data';
-import { eventCategory, eventLink, presentRules } from '../../../utils/eventPresentation';
+import type { Event, EventCategory, EventCoordinator } from '../../../types/data';
+import { eventCategoryLabel, eventLink, presentRules } from '../../../utils/eventPresentation';
 import { isStructuredRules, unpackStructured, type RuleSection } from '../../../utils/eventUtils';
 
 export const EVENT_EDITOR_SECTIONS = [
@@ -42,10 +42,15 @@ export function toIndiaInput(value: unknown): string {
   const get = (key: string) => parts.find(part => part.type === key)?.value;
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
 }
-export function makeEventDraft(source?: Event, coordinators: EventCoordinator[] = [], group = ''): EventEditorDraft {
+export function makeEventDraft(
+  source?: Event,
+  coordinators: EventCoordinator[] = [],
+  group = '',
+  knownCategories?: readonly (string | EventCategory)[]
+): EventEditorDraft {
   const row = (source || {}) as Record<string, unknown>;
   return { fields: {
-    title: text(row.title), category: eventCategory(row.category), description: text(row.description), participants: text(row.participants), highlights: strings(row.highlights),
+    title: text(row.title), category: eventCategoryLabel(row.category, knownCategories), description: text(row.description), participants: text(row.participants), highlights: strings(row.highlights),
     date: text(row.date), time: text(row.time), venue: text(row.venue), watch_live_url: text(row.watch_live_url),
     image: text(row.image), motion_poster_url: text(row.motion_poster_url), motion_poster_autoplay: row.motion_poster_autoplay === true,
     registration_open: row.registration_open !== false, registration_timer_enabled: row.registration_timer_enabled === true,
@@ -74,13 +79,13 @@ export function restoreEventDraft(value: unknown, baseline: EventEditorDraft): E
   return { ...baseline, fields, structured: typeof saved.structured === 'boolean' ? saved.structured : baseline.structured, sections, coordinators: coords, notify: false, note: text(saved.note) };
 }
 
-export function serializeEventDraft(draft: EventEditorDraft) {
+export function serializeEventDraft(draft: EventEditorDraft, knownCategories?: readonly (string | EventCategory)[]) {
   const { fields: f } = draft;
   const optionalNumber = (value: string) => value.trim() === '' ? null : Number(value);
   const sections = draft.sections.map(section => ({ heading: section.heading?.trim() || '', blocks: (section.blocks || []).map(block => ({ ...block, title: block.title?.trim() || '', items: (block.items || []).map(item => item.trim()).filter(Boolean) })).filter(block => block.title || block.items.length) })).filter(section => section.heading || section.blocks.length);
   const unchangedStructured = draft.structured && isStructuredRules(f.rules) && JSON.stringify(draft.sections) === JSON.stringify(normalizeSections(unpackStructured(f.rules)));
   const rules = unchangedStructured ? f.rules : draft.structured ? ['__SR__' + JSON.stringify({ v: 2, sections })] : f.rules.map(rule => rule.trim()).filter(Boolean);
-  return { ...f, title: f.title.trim(), category: eventCategory(f.category), description: f.description.trim(),
+  return { ...f, title: f.title.trim(), category: eventCategoryLabel(f.category, knownCategories), description: f.description.trim(),
     date: f.date.trim(), time: f.time.trim(), venue: f.venue.trim(), participants: f.participants.trim(), highlights: f.highlights.map(item => item.trim()).filter(Boolean), rules,
     rules_link: f.rules_link.trim() || null, watch_live_url: f.watch_live_url.trim() || null, whatsapp_group_link: f.whatsapp_group_link.trim(),
     motion_poster_url: f.motion_poster_url.trim() || null,

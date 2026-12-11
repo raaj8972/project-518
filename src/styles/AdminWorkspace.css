@@ -409,6 +409,7 @@ body .admin-access-state h1 { font-family:'Geist Variable',sans-serif; font-size
 @media(max-width:650px) { .admin-workspace .owner-overview-heading { flex-direction:row; flex-wrap:wrap; } .admin-workspace .owner-overview-heading time { margin-top:0; } }
 .admin-workspace .owner-nav-backdrop { background:#283a2966; backdrop-filter:blur(3px); }
 .admin-workspace .admin-pinned-overview { margin-bottom:24px; }
+.admin-workspace .admin-pinned-categories { margin-bottom:14px; }
 body[data-admin-workspace=light] .admin-workspace input[type=checkbox] { accent-color:#426b52; }
 .admin-workspace .owner-metrics > a:last-child { border:1px solid var(--ow-line); }
 .admin-panel-content .studio-preview--actual { border:0; background:transparent; box-shadow:none; padding:0; overflow:visible; }

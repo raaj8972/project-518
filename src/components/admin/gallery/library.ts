@@ -2,7 +2,7 @@ import type { GalleryImage } from '../../../types/data';
 import { driveFileId, galleryImageUrl } from '../../../../shared/galleryMedia';
 export type PhotoDraft = { title: string; src: string; category: string; subcategory: string; year: string; featured: boolean };
 export type PhotoAlbum = { key: string; name: string; category: string; year: string; images: GalleryImage[] };
-export function photoDraft(image?: GalleryImage, year = '2026'): PhotoDraft { return { title: image?.title || '', src: image?.src || '', category: image?.category || 'Cultural', subcategory: image?.subcategory || '', year: image?.year || year, featured: image?.featured || false }; }
+export function photoDraft(image?: GalleryImage, year = '2026', defaultCategory = 'Cultural'): PhotoDraft { return { title: image?.title || '', src: image?.src || '', category: image?.category || defaultCategory, subcategory: image?.subcategory || '', year: image?.year || year, featured: image?.featured || false }; }
 export function validatePhoto(draft: PhotoDraft): PhotoDraft {
   if (!draft.title.trim()) throw new Error('Give this photo a title.');
   if (!galleryImageUrl(draft.src)) throw new Error('Upload a photo or enter a valid image URL.');

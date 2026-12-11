@@ -40,6 +40,7 @@ export const Home = ({ preview }: { preview?: { mobile: boolean } } = {}) => {
   const location = useLocation();
   const { 
     events, 
+    eventCategories = [],
     sponsors,
   guestArtists, 
   chiefGuests,
@@ -376,6 +377,7 @@ export const Home = ({ preview }: { preview?: { mobile: boolean } } = {}) => {
         <FeaturedEventsSection
           featuredEvents={featuredEvents}
           hasManyEvents={hasManyEvents}
+          eventCategories={eventCategories}
         />
       </React.Suspense>
 

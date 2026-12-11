@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { CategoryFilter } from '../components/Events/CategoryFilter';
 import { EventsArenaHero } from '../components/Events/EventsArenaHero';
 import { RegistrationModal } from '../components/RegistrationModal';
-import { eventCategory, presentRules } from '../utils/eventPresentation';
+import { availableEventCategories, eventCategory, presentRules } from '../utils/eventPresentation';
 import { EventCard } from '../components/Events/EventCard';
 import { RulesModal } from '../components/Events/RulesModal';
 import { WinnersSection } from '../components/Events/WinnersSection';
@@ -26,6 +26,7 @@ import { useNavigate } from 'react-router-dom';
 import ProfileModal from '../components/dashboard/ProfileModal';
 import { useEventCart } from '../context/EventCartContext';
 import { CartDrawer } from '../components/CartDrawer';
+import { SEO } from '../components/SEO';
 
 
 
@@ -39,6 +40,7 @@ import '../styles/EventArena.css';
 export const Events: React.FC = () => {
   const { 
     events, 
+    eventCategories = [],
     eventCoordinators, 
     eventWinners = [], 
     connectionStatus,
@@ -69,6 +71,7 @@ export const Events: React.FC = () => {
 
   const [searchParams] = useSearchParams();
   const focusedEventId = searchParams.get('event') || searchParams.get('register');
+  const requestedCategory = searchParams.get('category');
   const focusedOnce = useRef<string | null>(null);
   
   // More robust matching for the registration event
@@ -89,10 +92,14 @@ export const Events: React.FC = () => {
     const slots = await fetchPublicEventRegistrationSlots();
     setEventSlots(slots);
   }, []);
+  const eventsSlotKey = useMemo(
+    () => (Array.isArray(events) ? events.map((e: { id?: string | number }) => String(e?.id ?? '')).join(',') : ''),
+    [events]
+  );
 
   useEffect(() => {
     void refreshEventSlots();
-  }, [refreshEventSlots, events]);
+  }, [refreshEventSlots, eventsSlotKey]);
   useEffect(() => {
     if (!focusedEventId || focusedOnce.current === focusedEventId) return;
     const event = events.find((e: { id: string | number }) => String(e.id) === focusedEventId);
@@ -303,14 +310,28 @@ export const Events: React.FC = () => {
   const toggleRules = (id: number) => setExpandedRules((prev: Set<number>) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const toggleFlip = (id: number) => setFlippedCards(prev => prev.has(id) ? new Set() : new Set([id]));
 
+  const categoryOptions = React.useMemo(
+    () => availableEventCategories(eventCategories),
+    [eventCategories]
+  );
+
+  useEffect(() => {
+    if (!requestedCategory) return;
+    const match = categoryOptions.find(cat => cat.toLowerCase() === requestedCategory.trim().toLowerCase());
+    if (match) {
+      setSelectedCategory(match);
+      setShowAllEvents(true);
+    }
+  }, [requestedCategory, categoryOptions]);
+
   const filteredEvents = React.useMemo(() => {
     try {
       if (!visibleEvents || !Array.isArray(visibleEvents)) return [];
       if (!selectedCategory || selectedCategory === 'All') return visibleEvents;
       const key = String(selectedCategory).trim().toLowerCase();
-      return (visibleEvents as any[]).filter((e: any) => eventCategory(e?.category).toLowerCase() === key);
+      return (visibleEvents as any[]).filter((e: any) => eventCategory(e?.category, eventCategories).toLowerCase() === key);
     } catch (err) { return visibleEvents || []; }
-  }, [visibleEvents, selectedCategory]);
+  }, [visibleEvents, selectedCategory, eventCategories]);
 
   const activeRuleItems = useMemo(() => presentRules(events.find((event: any) => event.id === rulesModalFor)?.rules), [rulesModalFor, events]);
   const displayedEvents = showAllEvents ? filteredEvents : filteredEvents.slice(0, 4);
@@ -326,10 +347,15 @@ export const Events: React.FC = () => {
 
   return (
     <div className="arena-page">
+      <SEO
+        title="Events"
+        description="Explore cultural, literary, gaming, fashion, and music competitions at RICORRENZA — IQ City Medical College Cultural Festival."
+        canonical="https://ricorrenza.fun/events"
+      />
       <EventsArenaHero />
       <div className="arena-main" id="event-arena">
           {connectionStatus === 'error' && <div className="arena-connection-error" role="alert"><p>{lastError || 'We could not refresh the events. Please try again.'}</p><button type="button" className="arena-gold-button" onClick={() => void refreshAll()}><ReloadIcon /> Refresh events</button></div>}
-          <CategoryFilter selectedCategory={selectedCategory} setSelectedCategory={changeCategory} />
+          <CategoryFilter categories={categoryOptions} selectedCategory={selectedCategory} setSelectedCategory={changeCategory} />
           <div className="arena-list-heading"><p>{selectedCategory === 'All' ? 'Every passion has a place here' : `${selectedCategory} / Find your moment`}</p><span aria-live="polite">{loading && !visibleEvents.length ? 'Loading events…' : `${filteredEvents.length} ${filteredEvents.length === 1 ? 'event' : 'events'} to explore`}</span></div>
           {eventsError && <div className="arena-empty" role="alert"><p>{eventsError}</p><button type="button" className="arena-gold-button" onClick={() => void refreshAll()}>Try again</button></div>}
           <div className="arena-grid" aria-busy={loading && !visibleEvents.length}>

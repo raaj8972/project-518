@@ -100,6 +100,11 @@ export function OwnerAdminLayout({ user, isOwner, activeTab, setActiveTab, visib
       <label className="admin-nav-search"><MagnifyingGlassIcon /><span className="sr-only">Filter navigation</span><input type="search" value={navQuery} onChange={event => setNavQuery(event.target.value)} placeholder="Find anything…" /><kbd>⌘ K</kbd></label>
       <nav ref={navRef} className="owner-nav" data-lenis-prevent aria-label="Management sections">
         {!navQuery && available.has('overview') && <button className={`owner-nav-link admin-pinned-overview${activeTab === 'overview' ? ' is-active' : ''}`} aria-current={activeTab === 'overview' ? 'page' : undefined} onClick={() => go('overview')}>{(() => { const Icon = availableTabs.find(tab => tab.id === 'overview')!.icon; return <Icon size={18} strokeWidth={1.7} />; })()}<span>Overview</span>{activeTab === 'overview' && <ChevronRightIcon />}</button>}
+        {!navQuery && available.has('categories') && (() => {
+          const categoryTab = availableTabs.find(tab => tab.id === 'categories')!;
+          const Icon = categoryTab.icon;
+          return <button className={`owner-nav-link admin-pinned-categories${activeTab === 'categories' ? ' is-active' : ''}`} aria-current={activeTab === 'categories' ? 'page' : undefined} onClick={() => go('categories')}><Icon size={18} strokeWidth={1.7} /><span>{ownerSectionName(categoryTab)}</span>{activeTab === 'categories' && <ChevronRightIcon />}</button>;
+        })()}
         {navQuery.trim() ? <div className="admin-nav-results"><span>SEARCH RESULTS</span>{searchTargets.filter(tab => matches(tab, navQuery)).map(tab => <button key={tab.id} className="owner-nav-link" onClick={() => go(tab.id)}><tab.icon size={17} /><span>{ownerSectionName(tab)}</span><ChevronRightIcon /></button>)}{!searchTargets.some(tab => matches(tab, navQuery)) && <p>No matching section. Try “band”, “artists” or “photos”.</p>}</div> : [...groupOrder, ...new Set(primaryTabs.map(tab => tab.group || 'Other').filter(group => !groupOrder.includes(group)))].map(group => {
           const items = primaryTabs.filter(tab => tab.id !== 'overview' && (tab.group || 'Other') === group);
           if (group === 'WEBSITE') items.sort((a, b) => (pageOrder.indexOf(a.id) < 0 ? 99 : pageOrder.indexOf(a.id)) - (pageOrder.indexOf(b.id) < 0 ? 99 : pageOrder.indexOf(b.id)));

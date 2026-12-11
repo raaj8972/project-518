@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRightIcon, CalendarIcon, ClockIcon, SewingPinIcon } from '@radix-ui/react-icons';
-import { eventCategory, eventDate, eventField, eventText, eventTime } from '../../utils/eventPresentation';
+import { eventCategoryLabel, eventDate, eventField, eventText, eventTime } from '../../utils/eventPresentation';
 import '../../styles/EventArena.css';
 
 export function EventPoster({ event, index = 0, posterFit = 'cover' }: { event: any; index?: number; posterFit?: 'cover' | 'contain' }) {
@@ -9,7 +9,7 @@ export function EventPoster({ event, index = 0, posterFit = 'cover' }: { event: 
   return <div className="arena-poster">
     <img className={`arena-poster-image arena-poster-image--${posterFit}`} src={!failed && event.image ? event.image : '/images/ricorrenza-emerald-environment.webp'} alt="" loading={index < 4 ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} />
     <span className="arena-poster-shade" />
-    <span className="arena-category-badge">{eventCategory(event.category)}</span>
+    <span className="arena-category-badge">{eventCategoryLabel(event.category)}</span>
     <span className="arena-poster-content">
       <span className="arena-poster-title">{event.title || 'Your event title'}</span>
       <span className="arena-poster-description">{eventText(event.description) || 'Your event description appears here.'}</span>

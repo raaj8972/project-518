@@ -42,6 +42,9 @@ body .festival-spotlight-heading--stars h2 { font-size: clamp(38px, 6vw, 76px); 
 .festival-spotlight-caption { margin: 14px auto 0; max-width: 720px; font-size: 16px; font-style: italic; color: #eee6cc; line-height: 1.65; letter-spacing: .02em; }
 .festival-spotlight-heading--stars .festival-spotlight-caption { margin-top: 10px; font: 600 10px/1.7 'Poppins', sans-serif; text-transform: uppercase; letter-spacing: .24em; }
 .festival-spotlight-browse { display: flex; align-items: center; justify-content: center; gap: 10px; width: fit-content; min-height: 44px; margin: -25px auto 20px; color: #eed38d; font-size: 12px; }
+.festival-spotlight-filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 auto 14px; }
+.festival-spotlight-filters button { min-height: 34px; padding: 6px 14px; border-radius: 999px; border: 1px solid #ad975a66; background: #071a10b3; color: #eee6cc; font-size: 12px; cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
+.festival-spotlight-filters button[aria-pressed="true"] { border-color: #83f98c; background: #0e331f; color: #f5eed5; }
 .festival-spotlight-browse svg { width: 18px; height: 18px; }
 
 /* Grid columns keep three cards aligned on desktop and one readable card on a phone. */

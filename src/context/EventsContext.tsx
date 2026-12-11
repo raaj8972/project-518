@@ -1,7 +1,8 @@
 import { SITE_FEATURES, isSportsContent } from '../constants/siteFeatures';
 import { useDomainRealtime } from '../hooks/useDomainRealtime';
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { dualInsert, dualUpdate, dualDelete, dualUpsert, dualRead, invalidateTableCache } from '../lib/dualDb';
+import { dualInsert, dualUpdate, dualDelete, dualUpsert, dualBulkUpdate, dualRead, invalidateTableCache } from '../lib/dualDb';
+import { supabase } from '../lib/supabase';
 import { 
   Event, EventCoordinator, EventCategory, ScheduleDay, ScheduleEvent, 
   RoadmapMilestone
@@ -100,7 +101,7 @@ export function EventsProvider({ children, enabled = true }: { children: ReactNo
       const results = await Promise.allSettled([
         fetchAllEvents().then(r => { if (r.error) throw r.error; console.log('✔ events'); return r; }),
         dualRead({ table: 'event_coordinators' }).then(r => { console.log('✔ event_coordinators'); return r; }),
-        dualRead({ table: 'event_categories' }).then(r => { console.log('✔ event_categories'); return r; }),
+        dualRead({ table: 'event_categories', order: ['order_position', { ascending: true }] }).then(r => { console.log('✔ event_categories'); return r; }),
         dualRead({ table: 'schedule_days' }).then(r => { console.log('✔ schedule_days'); return r; }),
         dualRead({ table: 'roadmap_milestones', order: ['order_position', { ascending: true }] }),
         dualRead({ table: 'schedule_events' }),
@@ -250,11 +251,9 @@ export function EventsProvider({ children, enabled = true }: { children: ReactNo
 
   const reorderEventCategories = async (orderedIds: number[]): Promise<boolean> => {
     try {
-      const updates = orderedIds.map((id, index) => ({
-        id,
-        display_order: index
-      }));
-      await dualUpsert('event_categories', updates);
+      const { error } = await supabase.rpc('reorder_event_categories', { p_ids: orderedIds });
+      if (error) throw new Error(error.message);
+      invalidateTableCache('event_categories');
       await fetchEventsData();
       return true;
     } catch (err) {
@@ -294,17 +293,40 @@ export function EventsProvider({ children, enabled = true }: { children: ReactNo
   };
 
   const addEventCategory = async (cat: Partial<EventCategory>) => {
-    await dualInsert('event_categories', cat);
+    const trimmedName = (cat.name || '').trim();
+    if (!trimmedName) throw new Error('Category name is required.');
+    const nextOrder = eventCategories.reduce((max, row) => Math.max(max, Number(row.order_position ?? 0)), 0) + 1;
+    await dualInsert('event_categories', {
+      ...cat,
+      name: trimmedName,
+      description: typeof cat.description === 'string' && cat.description.trim() ? cat.description.trim() : trimmedName,
+      color: cat.color || '#426b52',
+      order_position: cat.order_position ?? nextOrder
+    });
     await fetchEventsData();
   };
 
   const updateEventCategory = async (id: number, patch: Partial<EventCategory>) => {
-    await dualUpdate('event_categories', id, patch);
+    const existing = eventCategories.find(row => row.id === id);
+    const nextName = typeof patch.name === 'string' ? patch.name.trim() : undefined;
+    const nextPatch = nextName !== undefined ? { ...patch, name: nextName } : patch;
+    await dualUpdate('event_categories', id, nextPatch);
+    if (existing && nextName && existing.name.trim() !== nextName) {
+      const matchingIds = events
+        .filter(event => String(event.category || '').trim().toLowerCase() === existing.name.trim().toLowerCase())
+        .map(event => event.id);
+      if (matchingIds.length > 0) {
+        await dualBulkUpdate('events', matchingIds, { category: nextName });
+      }
+    }
     await fetchEventsData();
   };
 
   const deleteEventCategory = async (id: number) => {
-    await dualDelete('event_categories', id);
+    const { error } = await supabase.rpc('delete_event_category', { p_category_id: id });
+    if (error) throw new Error(error.message);
+    invalidateTableCache('event_categories');
+    invalidateTableCache('events');
     await fetchEventsData();
   };
 

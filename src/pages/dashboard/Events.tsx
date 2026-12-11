@@ -8,7 +8,7 @@ import { toast } from 'react-hot-toast';
 import { useEventsData } from '../../context/EventsContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
 import { addEventToCalendar, shareEvent } from '../../utils/eventActions';
-import { EVENT_FILTERS, eventCategory, eventDate, eventField, filterEventCatalog } from '../../utils/eventPresentation';
+import { availableEventCategories, eventCategory, eventDate, eventField, filterEventCatalog } from '../../utils/eventPresentation';
 import { canRegisterNow, getEventLimitStatus, type EventRegistrationSlots } from '../../utils/eventUtils';
 import { fetchPublicEventRegistrationSlots } from '../../services/eventRegistrationSlots';
 import { registrationStatus, registrationTitle, registrationWhen, type StudentRegistration } from '../../utils/studentDashboard';
@@ -17,7 +17,7 @@ export default function Events() {
   const tools = useStudentEventTools();
   const { profile } = useStudentAuth();
   const { registrations, dataLoading } = useOutletContext<{ registrations: StudentRegistration[]; dataLoading: boolean }>();
-  const { events, loading, isLoaded } = useEventsData();
+  const { events, eventCategories = [], loading, isLoaded } = useEventsData();
   const [eventSlots, setEventSlots] = useState<Record<string, EventRegistrationSlots>>({});
   useEffect(() => {
     let active = true;
@@ -30,7 +30,8 @@ export default function Events() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
-  const visibleEvents = filterEventCatalog(events, query, category, 'visible').filter(event => !savedView || tools?.saved.has(String(event.id)));
+  const categoryFilters = ['All', ...availableEventCategories(eventCategories)];
+  const visibleEvents = filterEventCatalog(events, query, category, 'visible', eventCategories).filter(event => !savedView || tools?.saved.has(String(event.id)));
   const activeRegistrations = registrations.filter(reg => !reg.deleted_at);
   const filteredRegistrations = activeRegistrations.filter(reg => registrationTitle(reg).toLowerCase().includes(query.toLowerCase().trim()) && (statusFilter === 'All' || (statusFilter === 'pending' ? registrationStatus(reg.status).tone === 'pending' : reg.status === statusFilter)));
   const registeredIds = new Set(activeRegistrations.filter(reg => reg.status !== 'rejected').map(reg => String(reg.event_id)));
@@ -71,7 +72,7 @@ export default function Events() {
     <Link to="/dashboard/notifications" className="sd-reminders-link"><BellIcon /> Manage your event reminders <ArrowRightIcon /></Link>
     <div className="sd-filter-row">
       <div className="sd-chips" aria-label={registeredView ? 'Filter by registration status' : 'Filter by category'}>
-        {(registeredView ? ['All', 'approved', 'pending', 'rejected'] : EVENT_FILTERS).map(filter => <button key={filter} aria-pressed={(registeredView ? statusFilter : category) === filter} onClick={() => registeredView ? setStatusFilter(filter) : setCategory(filter)}>
+        {(registeredView ? ['All', 'approved', 'pending', 'rejected'] : categoryFilters).map(filter => <button key={filter} aria-pressed={(registeredView ? statusFilter : category) === filter} onClick={() => registeredView ? setStatusFilter(filter) : setCategory(filter)}>
           {filter === 'All' ? 'All' : registeredView ? filter === 'pending' ? 'Pending' : registrationStatus(filter).label : filter}
         </button>)}
       </div>
@@ -139,10 +140,10 @@ export default function Events() {
           {event.image ? <img src={event.image} alt="" loading="lazy" /> : <div className="sd-art-placeholder">
             <CalendarIcon />
             <span>
-              {eventCategory(event.category)}
+              {eventCategory(event.category, eventCategories)}
             </span>
           </div>}<span className="sd-event-category">
-            {eventCategory(event.category)}
+            {eventCategory(event.category, eventCategories)}
           </span>
         </Link>
         <button className="sd-save-event" aria-label={`${tools?.saved.has(String(event.id)) ? 'Unsave' : 'Save'} ${event.title}`} aria-pressed={tools?.saved.has(String(event.id)) || false} disabled={!tools?.ready || !!tools?.busy} onClick={() => void tools?.toggleSaved(String(event.id))}>{tools?.saved.has(String(event.id)) ? <BookmarkFilledIcon /> : <BookmarkIcon />}</button>

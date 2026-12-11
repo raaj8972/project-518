@@ -353,12 +353,18 @@ export const AdminDashboard: React.FC = () => {
     // Notifications manager is generally safe; allow for all admins by default
     allowedIds.add('notifications');
     allowedIds.add('announcements');
-    if (myPermissions?.can_events) allowedIds.add('events');
+    if (myPermissions?.can_events) {
+      allowedIds.add('events');
+      allowedIds.add('categories');
+    }
     if (myPermissions?.can_schedule) {
       allowedIds.add('schedule');
       // Schedule may include hero-media or categories associations, keep minimal here
     }
-    if (myPermissions?.can_gallery) allowedIds.add('gallery');
+    if (myPermissions?.can_gallery) {
+      allowedIds.add('gallery');
+      allowedIds.add('categories');
+    }
     if (myPermissions?.can_sponsors) {
       allowedIds.add('sponsors');
       // sponsorship settings/packages are separate tabs? kept under SponsorsManagement tab
@@ -543,7 +549,7 @@ export const AdminDashboard: React.FC = () => {
             {activeTab === 'homepage' && <HomepageManagement />}
             {activeTab === 'shoutouts' && <ShoutoutManagement />}
             {activeTab === 'notifications' && isOwner && <NotificationsManagement />}
-            {activeTab === 'events' && <EventsManagement />}
+            {activeTab === 'events' && <EventsManagement onOpenCategories={() => setActiveTab('categories')} />}
             {activeTab === 'homebound' && <HomeBoundSettings />}
             {activeTab === 'schedule' && <ScheduleManagement />}
             {activeTab === 'gallery' && <GalleryManagement />}

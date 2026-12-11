@@ -201,3 +201,6 @@ body .admin-workspace .owner-website-page--gallery h1 { font-size:18px; }
 .gallery-library-heading p,.gallery-library-section-heading p,.gallery-album__details small,.gallery-library-photo__details > span,.gallery-library-pagination,.gallery-library-footer,.gallery-form label > small,.gallery-drawer > header p,.gallery-drive-intro p { color:#81745f; }
 body .gallery-library .gallery-library-filters select,body .gallery-library .gallery-library-section-heading select { color:#7d705c; }
 .gallery-library-toolbar > nav > button,.gallery-form label > span,.gallery-inspector-footer > span,.gallery-health-list strong,.gallery-health-note,.gallery-drive-results p { color:#836d4c; }
+.gallery-selection-category { display:flex; align-items:center; gap:6px; padding-right:8px; border-right:1px solid #e6dcc8; }
+body .gallery-library .gallery-selection-category :is(input,select) { width:130px; min-width:0; min-height:29px; padding:4px 8px; border:1px solid #dccdb4; border-radius:5px; background:#fff; color:var(--gl-ink); font-size:10px; }
+@media(max-width:560px) { .gallery-selection-category :is(input,select) { width:105px; } }

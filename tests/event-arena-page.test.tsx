@@ -17,6 +17,7 @@ vi.mock('../src/components/ToastProvider', () => ({ useToast: () => ({ push: vi.
 vi.mock('../src/services/roundWinners', () => ({ getRoundWinners: async () => [] }));
 vi.mock('../src/services/rankingData', () => ({ getRankingData: vi.fn() }));
 vi.mock('../src/components/Events/EventsArenaHero', () => ({ EventsArenaHero: () => <header><h1>EVENTS</h1></header> }));
+vi.mock('../src/components/SEO', () => ({ SEO: () => null }));
 vi.mock('../src/components/dashboard/ProfileModal', () => ({ default: () => null }));
 vi.mock('../src/components/CartDrawer', () => ({ CartDrawer: () => null }));
 vi.mock('../src/components/RegistrationModal', () => ({ RegistrationModal: (props: any) => { mocks.registration(props); return <div data-registration-event={props.eventId}>Registration for {props.eventTitle}</div>; } }));

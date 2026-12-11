@@ -96,3 +96,10 @@ it('reacts to sustained slow frame work, tolerates isolated compilation spikes a
 it.each([{effectiveType:'3g'}, {downlink:1.5}])('uses low quality without removing the intro for network estimates: %j', connection => {
   expect(getIntroPolicy({...modern, userAgent: 'Macintosh', connection}, 1440)).toEqual({mobile:false, quality:'low', reason:undefined});
 });
+
+it.each([
+  'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+  'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 (compatible; Google-InspectionTool/1.0;)',
+])('bypasses the cinematic intro for search engine crawlers: %s', userAgent => {
+  expect(getIntroPolicy({ ...modern, userAgent }, 1440).reason).toBe('crawler');
+});

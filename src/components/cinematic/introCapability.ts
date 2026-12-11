@@ -21,13 +21,16 @@ export type IntroNavigator = {
   connection?: { saveData?: boolean; effectiveType?: string; downlink?: number };
 };
 
+const CRAWLER_USER_AGENT = /(googlebot|google-inspectiontool|adsbot-google|mediapartners-google|bingbot|slurp|duckduckbot|baiduspider|yandex|applebot|facebookexternalhit|twitterbot|linkedinbot|whatsapp|slackbot)/i;
+
 /** Cheap checks run before assigning any video source or importing the 3D scene. */
 export function getIntroPolicy(nav: IntroNavigator, width: number) {
   const mobile = isMobileViewer(nav), network = nav.connection;
   let reason: string | undefined;
   const ios = /(?:iPhone|iPad|iPod).*OS (\d+)[_\.]/i.exec(nav.userAgent);
   const android = /Android\s+(\d+)/i.exec(nav.userAgent);
-  if (nav.onLine === false) reason = 'offline';
+  if (CRAWLER_USER_AGENT.test(nav.userAgent)) reason = 'crawler';
+  else if (nav.onLine === false) reason = 'offline';
   else if (network?.saveData) reason = 'save-data';
   else if ((nav.deviceMemory !== undefined && nav.deviceMemory <= 2) || (nav.hardwareConcurrency !== undefined && nav.hardwareConcurrency <= 2)) reason = 'limited-hardware';
   else if ((ios && Number(ios[1]) < 16) || (android && Number(android[1]) < 10)) reason = 'older-platform';

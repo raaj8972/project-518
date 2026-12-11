@@ -22,7 +22,8 @@ function StarStats({ profile }: { profile: TopStarProfile }) {
 }
 
 export default function TopLegendsSection() {
-  const { stars: legends, loading, error, refetch } = useTopStars(5);
+  const { stars, loading, error, refetch } = useTopStars(5);
+  const legends = stars.filter(star => star.rank > 0);
   const reducedMotion = useReducedMotion();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [selectedProfile, setSelectedProfile] = useState<TopStarProfile | null>(null);
@@ -52,7 +53,7 @@ export default function TopLegendsSection() {
         : <AutoCarousel intervalMs={5000} paused={!!selectedProfile || !!reducedMotion} pauseOnHover showArrows showDots showPause stopOnInteraction itemNavigation ariaLabel="Rico Stars rankings" className="festival-spotlight-deck festival-star-deck">
           {legends.map(legend => <div key={legend.id} className="rico-star-slot">
             <button type="button" className="rico-star-panel" data-rank={legend.rank} data-spider-web onClick={() => setSelectedProfile(legend)} aria-label={`View ${legend.full_name}, rank ${legend.rank}`} style={{ ...(legend.background_url ? { '--rico-profile-background': `url(${JSON.stringify(legend.background_url)})` } : {}), ...(legend.aura_color ? { '--rico-profile-aura': legend.aura_color } : {}) } as CSSProperties}>
-              <span className="rico-star-rank">Rank #{legend.rank}</span>
+              <span className="rico-star-rank">{legend.rank > 0 ? `Rank #${legend.rank}` : 'Contender'}</span>
               <div className="rico-star-portrait-wrap"><StarPortrait profile={legend} /><span className="rico-star-crown"><FestivalCrown /></span></div>
               <div className="rico-star-name-row">{legend.rank === 1 && <FestivalLaurel />}<h3>{legend.full_name}</h3>{legend.rank === 1 && <FestivalLaurel />}</div>
               <p className="rico-star-label">Rico Star</p>
@@ -65,7 +66,7 @@ export default function TopLegendsSection() {
       <motion.div className="rico-star-modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedProfile(null)} />
       <motion.div ref={dialogRef} className="rico-star-modal" role="dialog" aria-modal="true" aria-labelledby="rico-star-profile-title" tabIndex={-1} initial={{ opacity: 0, y: reducedMotion ? 0 : 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
         <button className="rico-star-modal-close" type="button" aria-label="Close student profile" onClick={() => setSelectedProfile(null)}><Cross1Icon /></button>
-        <p className="rico-star-modal-rank"><FestivalCrown />Rank #{selectedProfile.rank} · Rico Star</p>
+        <p className="rico-star-modal-rank"><FestivalCrown />{selectedProfile.rank > 0 ? `Rank #${selectedProfile.rank}` : 'Not ranked yet'} · Rico Star</p>
         <StarPortrait profile={selectedProfile} />
         <h2 id="rico-star-profile-title">{selectedProfile.full_name}</h2>
         {selectedProfile.batch && <p className="rico-star-modal-batch">{selectedProfile.batch}</p>}

@@ -14,15 +14,20 @@ import { useSystemStatus } from './CombinedDataProvider';
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
+// [DEDUPE] Use window bridge for singleton Context across Vite HMR / split chunks
+const PrimaryDataContext = ((typeof window !== 'undefined')
+  ? ((window as any).__DATA_CONTEXT__ || ((window as any).__DATA_CONTEXT__ = DataContext))
+  : DataContext) as React.Context<DataContextType | undefined>;
+
 /** Scope unsaved studio values to the public components inside a preview. */
 export function DataPreviewProvider({ overrides, children }: { overrides: Partial<DataContextType>; children: React.ReactNode }) {
   const live = useData();
   const value = useMemo(() => ({ ...live, ...overrides }), [live, overrides]);
-  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+  return <PrimaryDataContext.Provider value={value}>{children}</PrimaryDataContext.Provider>;
 }
 
 export const useData = () => {
-  const context = useContext(DataContext);
+  const context = useContext(PrimaryDataContext);
   if (!context) {
     throw new Error('useData must be used within a DataProvider');
   }
@@ -122,6 +127,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     gallerySettings: gallery.gallerySettings,
     addGalleryImage: gallery.addGalleryImage,
     updateGalleryImage: gallery.updateGalleryImage,
+    bulkUpdateGalleryImages: gallery.bulkUpdateGalleryImages,
     deleteGalleryImage: gallery.deleteGalleryImage,
     bulkDeleteGalleryImages: gallery.bulkDeleteGalleryImages,
     deleteAllGalleryImages: gallery.deleteAllGalleryImages,
@@ -282,5 +288,5 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     myPermissions: auth.user?.user_metadata?.permissions || null
   }), [auth, core, events, gallery, sports, personnel, management, scope]);
 
-  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+  return <PrimaryDataContext.Provider value={value}>{children}</PrimaryDataContext.Provider>;
 };

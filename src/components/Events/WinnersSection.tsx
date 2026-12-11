@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { ArrowTopRightIcon, StarIcon } from '@radix-ui/react-icons';
 import { yearLabelFor } from '../../utils/eventUtils';
-import { eventCategory } from '../../utils/eventPresentation';
+import { eventCategoryLabel } from '../../utils/eventPresentation';
 import { BRAND_YEAR } from '../../constants/brand';
 
 interface WinnersSectionProps {
@@ -22,7 +22,7 @@ export const WinnersSection: React.FC<WinnersSectionProps> = ({ eventWinners, ev
     if (!String(winner.name || '').trim()) continue;
     const key = String(winner.event_id);
     const event = events.find(event => String(event.id) === key);
-    if (!groups.has(key)) groups.set(key, { title: event?.title || winner.event_title || 'Event name unavailable', category: event ? eventCategory(event.category) : undefined, eventId: event?.id, winners: [] });
+    if (!groups.has(key)) groups.set(key, { title: event?.title || winner.event_title || 'Event name unavailable', category: event ? eventCategoryLabel(event.category) : undefined, eventId: event?.id, winners: [] });
     groups.get(key)!.winners.push(winner);
   }
   if (!groups.size) return null;

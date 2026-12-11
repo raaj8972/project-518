@@ -3,7 +3,7 @@ import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CalendarIcon
 import { ImageUpload } from '../../ImageUpload';
 import { VideoUpload } from '../../VideoUpload';
 import { InlineDescriptionAI } from '../InlineDescriptionAI';
-import { EVENT_CATEGORIES, EVENT_POSTER_ASPECT, EVENT_POSTER_GUIDE } from '../../../utils/eventPresentation';
+import { EVENT_POSTER_ASPECT, EVENT_POSTER_GUIDE, availableEventCategories } from '../../../utils/eventPresentation';
 import type { RuleSection } from '../../../utils/eventUtils';
 import { EventAdminDialog } from './EventAdminDialog';
 import { EVENT_EDITOR_SECTIONS, draftKey, restoreEventDraft, validateEventDraft, type EventEditorDraft, type EventEditorSection, type EventFields } from './eventEditor';
@@ -35,7 +35,7 @@ function StructuredRules({ sections, setSections }: { sections: RuleSection[]; s
 }
 
 const icons = { details: FileTextIcon, schedule: CalendarIcon, registration: LayersIcon, rules: FileTextIcon, media: ImageIcon, people: PersonIcon, publishing: CheckIcon };
-export function EventEditorDialog({ initial, eventId, participantTypes = [], onClose, onSave }: { initial: EventEditorDraft; eventId?: number; participantTypes?: string[]; onClose: () => void; onSave: (draft: EventEditorDraft) => Promise<void> }) {
+export function EventEditorDialog({ initial, eventId, participantTypes = [], categoryOptions = [], onClose, onSave }: { initial: EventEditorDraft; eventId?: number; participantTypes?: string[]; categoryOptions?: string[]; onClose: () => void; onSave: (draft: EventEditorDraft) => Promise<void> }) {
   const [draft, setDraft] = useState(() => {
     try { return restoreEventDraft(JSON.parse(localStorage.getItem(draftKey(eventId)) || 'null'), initial); } catch { return initial; }
   });
@@ -89,7 +89,7 @@ export function EventEditorDialog({ initial, eventId, participantTypes = [], onC
           {section === 'details' && <>
             <FieldGroup title="Make it recognisable" description="The event name and description appear on the website and in participant updates.">
               <EditorField label="Event title"><input value={f.title} onChange={event => setField('title', event.target.value)} placeholder="e.g. Battle of the Bands" autoComplete="off" /></EditorField>
-              <div className="event-editor-grid"><EditorField label="Category"><select value={f.category} onChange={event => setField('category', event.target.value)}>{EVENT_CATEGORIES.map(category => <option key={category}>{category}</option>)}</select></EditorField><EditorField label="Who can participate?" hint="A short description; detailed eligibility is set in Registration."><input value={f.participants} onChange={event => setField('participants', event.target.value)} placeholder="e.g. All undergraduate students" /></EditorField></div>
+              <div className="event-editor-grid"><EditorField label="Category"><select value={f.category} onChange={event => setField('category', event.target.value)}>{availableEventCategories(categoryOptions, f.category ? [{ category: f.category }] : []).map(category => <option key={category}>{category}</option>)}</select></EditorField><EditorField label="Who can participate?" hint="A short description; detailed eligibility is set in Registration."><input value={f.participants} onChange={event => setField('participants', event.target.value)} placeholder="e.g. All undergraduate students" /></EditorField></div>
               <div><EditorField label="Description"><textarea value={f.description} rows={6} onChange={event => setField('description', event.target.value)} placeholder="Explain the event, the experience and what participants should know." /></EditorField><InlineDescriptionAI contextName={f.title} contextType="event" onDescriptionGenerated={value => setField('description', value)} className="event-editor-ai" /></div>
             </FieldGroup>
             <FieldGroup title="Event highlights" description="Short points that help participants see what makes this event special."><StringList label="Highlight" values={f.highlights} onChange={values => setField('highlights', values)} /></FieldGroup>

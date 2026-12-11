@@ -18,7 +18,7 @@ const editionName = (type: ScheduleType) => type === 'prelims' ? 'Prelims' : 'Ma
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'The change could not be saved. Please try again.';
 
 export const ScheduleManagement = () => {
-  const { schedule = [], events = [], siteSettings, homepageSettings, loading, scheduleError, connectionStatus, refreshAll, addScheduleDay, updateScheduleDay, deleteScheduleDay, addScheduleEvent, updateScheduleEvent, deleteScheduleEvent, updateSiteSettings } = useData();
+  const { schedule = [], events = [], eventCategories = [], siteSettings, homepageSettings, loading, scheduleError, connectionStatus, refreshAll, addScheduleDay, updateScheduleDay, deleteScheduleDay, addScheduleEvent, updateScheduleEvent, deleteScheduleEvent, updateSiteSettings } = useData();
   const [edition, setEdition] = useState<ScheduleType>(siteSettings?.default_schedule_type || 'prelims');
   const editionChosen = useRef(false);
   const operationBusy = useRef(false);
@@ -37,7 +37,7 @@ export const ScheduleManagement = () => {
   const [importStatus, setImportStatus] = useState('');
   const days = useMemo(() => editionDays(schedule, edition), [schedule, edition]);
   const allSlots = days.flatMap(day => day.events);
-  const categories = [...new Set(allSlots.map(slot => slot.type || 'General'))].sort();
+  const categories = [...new Set([...eventCategories.map(item => item.name), ...allSlots.map(slot => slot.type || 'General')])].filter(Boolean);
   const conflicts = useMemo(() => venueConflicts(days), [days]);
   const normalizedQuery = query.trim().toLowerCase();
   const filtering = !!normalizedQuery || category !== 'all';

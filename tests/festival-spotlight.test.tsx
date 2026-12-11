@@ -42,6 +42,11 @@ it('keeps error and empty ranking states honest and offers retry', async () => {
   await act(async () => root.render(<TopLegendsSection />));
   expect(host.textContent).toContain('Your moment is coming');
   expect(host.querySelector('.rico-star-panel')).toBeNull();
+
+  mocks.stars = [{ id: 'student-unranked', full_name: 'Student Name 3', xp: 55, likes_count: 1, rank: 0, tier: 'bronze', avatar_url: null, batch: '2026' }];
+  await act(async () => root.render(<TopLegendsSection />));
+  expect(host.textContent).toContain('Your moment is coming');
+  expect(host.querySelector('.rico-star-panel')).toBeNull();
 });
 
 it('uses the published event content and a named More link', async () => {

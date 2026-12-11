@@ -16,8 +16,11 @@ interface SystemStatusContextType {
   scope: ReturnType<typeof getDataScope>;
 }
 const SystemStatusContext = createContext<SystemStatusContextType | undefined>(undefined);
+const PrimarySystemStatusContext = ((typeof window !== 'undefined')
+  ? ((window as any).__SYSTEM_STATUS_CONTEXT__ || ((window as any).__SYSTEM_STATUS_CONTEXT__ = SystemStatusContext))
+  : SystemStatusContext) as React.Context<SystemStatusContextType | undefined>;
 export const useSystemStatus = () => {
-  const context = useContext(SystemStatusContext);
+  const context = useContext(PrimarySystemStatusContext);
   if (!context) throw new Error('useSystemStatus must be used within CombinedDataProvider');
   return context;
 };
@@ -34,7 +37,7 @@ function ScopedProviders({ children, pathname, setPathname }: { children: ReactN
   }, [pathname, privateAdmin, core.isLoaded, core.siteSettings]);
   const status = useMemo(() => ({ isReady: core.isLoaded, pathname, setPathname, scope }), [core.isLoaded, pathname, setPathname, scope]);
   return (
-    <SystemStatusContext.Provider value={status}>
+    <PrimarySystemStatusContext.Provider value={status}>
       <EventsProvider enabled={scope.events}>
         <PersonnelProvider enabled={scope.personnel}>
           <ManagementProvider enabled={scope.management} includePrivate={scope.privateManagement}>
@@ -46,7 +49,7 @@ function ScopedProviders({ children, pathname, setPathname }: { children: ReactN
           </ManagementProvider>
         </PersonnelProvider>
       </EventsProvider>
-    </SystemStatusContext.Provider>
+    </PrimarySystemStatusContext.Provider>
   );
 }
 

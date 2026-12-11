@@ -10,6 +10,7 @@ interface GalleryContextType {
   galleryImages: GalleryImage[]; gallerySettings: GallerySettings | null; loading: boolean; isLoaded: boolean; galleryError: string | null;
   addGalleryImage: (image: Partial<GalleryImage>) => Promise<void>;
   updateGalleryImage: (id: number, image: Partial<GalleryImage>) => Promise<void>;
+  bulkUpdateGalleryImages: (ids: number[], patch: Partial<GalleryImage>) => Promise<void>;
   deleteGalleryImage: (id: number) => Promise<void>;
   bulkDeleteGalleryImages: (ids: number[]) => Promise<void>;
   deleteAllGalleryImages: () => Promise<void>;
@@ -84,6 +85,20 @@ export function GalleryProvider({ children, enabled = true }: { children: ReactN
   const loadGalleryImages = useCallback(async (force = false) => { await fetchGalleryData(true, force); }, [fetchGalleryData]);
   const addGalleryImage = async (image: Partial<GalleryImage>) => { const row = await dualInsert('gallery_images', image); if (!row?.id) throw new Error('The photo could not be saved.'); setGalleryImages(previous => [row, ...previous.filter(item => item.id !== row.id)]); };
   const updateGalleryImage = async (id: number, image: Partial<GalleryImage>) => { const [row] = await dualUpdate('gallery_images', id, image); setGalleryImages(previous => previous.map(item => item.id === id ? row : item)); };
+  const bulkUpdateGalleryImages = async (ids: number[], patch: Partial<GalleryImage>) => {
+    const cleanPatch = { ...patch };
+    delete (cleanPatch as Partial<GalleryImage> & { id?: number; created_at?: string }).id;
+    delete (cleanPatch as Partial<GalleryImage> & { id?: number; created_at?: string }).created_at;
+    for (let from = 0; from < ids.length; from += 100) {
+      const batch = ids.slice(from, from + 100);
+      const { data, error } = await supabase.from('gallery_images').update(cleanPatch).in('id', batch).select();
+      if (error) throw new Error(error.message);
+      const updatedById = new Map((data || []).map(row => [row.id, row as GalleryImage]));
+      invalidateTableCache('gallery_images');
+      setGalleryImages(previous => previous.map(row => updatedById.get(row.id) || row));
+      if (updatedById.size !== batch.length) throw new Error('Some photos could not be updated. Refresh and check your permissions before retrying.');
+    }
+  };
   const deleteGalleryImage = async (id: number) => { await dualDelete('gallery_images', id); setGalleryImages(previous => previous.filter(item => item.id !== id)); };
   const bulkDeleteGalleryImages = async (ids: number[]) => {
     for (let from = 0; from < ids.length; from += 100) {
@@ -112,5 +127,5 @@ export function GalleryProvider({ children, enabled = true }: { children: ReactN
   const syncGoogleDriveBatch = async (folderId: string, subfolderId: string, year?: string, category?: string, cursor?: string) => { const result = await request('sync-google-drive', { folderId, subfolderId, year, category, cursor }); invalidateTableCache('gallery_images'); return result; };
   const updateGallerySettings = async (settings: Partial<GallerySettings>) => { const saved = await dualUpsert('gallery_settings', { id: 1, ...settings }); if (!saved) throw new Error('Gallery settings could not be saved.'); setGallerySettings(saved); };
   const prefetchGalleryImages = () => loadGalleryImages();
-  return <PrimaryGalleryContext.Provider value={{ galleryImages: SITE_FEATURES.sports ? galleryImages : galleryImages.filter(image => !isSportsContent(image.category)), gallerySettings, loading, isLoaded, galleryError, addGalleryImage, updateGalleryImage, deleteGalleryImage, bulkDeleteGalleryImages, deleteAllGalleryImages, toggleGalleryImageFeatured, fetchDriveFolders, syncGoogleDrive, syncGoogleDriveBatch, updateGallerySettings, loadGalleryImages, prefetchGalleryImages }}>{children}</PrimaryGalleryContext.Provider>;
+  return <PrimaryGalleryContext.Provider value={{ galleryImages: SITE_FEATURES.sports ? galleryImages : galleryImages.filter(image => !isSportsContent(image.category)), gallerySettings, loading, isLoaded, galleryError, addGalleryImage, updateGalleryImage, bulkUpdateGalleryImages, deleteGalleryImage, bulkDeleteGalleryImages, deleteAllGalleryImages, toggleGalleryImageFeatured, fetchDriveFolders, syncGoogleDrive, syncGoogleDriveBatch, updateGallerySettings, loadGalleryImages, prefetchGalleryImages }}>{children}</PrimaryGalleryContext.Provider>;
 }

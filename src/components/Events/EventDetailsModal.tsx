@@ -3,7 +3,7 @@ import EventWhatsAppGroup from '../shared/EventWhatsAppGroup';
 import { createPortal } from 'react-dom';
 import { ArrowRightIcon, CalendarIcon, ClockIcon, Cross2Icon, ExternalLinkIcon, FileTextIcon, PersonIcon, SewingPinIcon } from '@radix-ui/react-icons';
 import { useFestivalDialog } from '../../hooks/useFestivalDialog';
-import { eventCategory, eventDate, eventField, eventLink, eventText, eventTime, presentRules } from '../../utils/eventPresentation';
+import { eventCategoryLabel, eventDate, eventField, eventLink, eventText, eventTime, presentRules } from '../../utils/eventPresentation';
 import { canRegisterNow, getClosingCountdown, getCountdown, getEventLimitStatus, isBeforeOpen, yearLabelFor, type EventRegistrationSlots } from '../../utils/eventUtils';
 
 interface Props {
@@ -42,10 +42,10 @@ export function EventDetailsModal({ event, coordinators, eventWinners, origin, o
       <button type="button" className="arena-close" aria-label="Close event details" onClick={onClose}><Cross2Icon /></button>
       <div className="arena-details-visual">
         {event.motion_poster_url ? <video aria-label={`${event.title} motion poster`} className="arena-detail-poster" src={event.motion_poster_url} poster={poster} autoPlay={event.motion_poster_autoplay === true && !window.matchMedia('(prefers-reduced-motion: reduce)').matches} muted loop playsInline controls preload="metadata" /> : <img className="arena-detail-poster" src={poster} alt={`${event.title} poster`} onError={() => setFailed(true)} />}
-        <div className="arena-details-visual-copy"><span className="arena-eyebrow">RICORRENZA / THE ARENA</span><span className="arena-category-badge">{eventCategory(event.category)}</span><span className="arena-details-visual-title">{event.title}</span></div>
+        <div className="arena-details-visual-copy"><span className="arena-eyebrow">RICORRENZA / THE ARENA</span><span className="arena-category-badge">{eventCategoryLabel(event.category)}</span><span className="arena-details-visual-title">{event.title}</span></div>
       </div>
       <div className="arena-details-body">
-        <div className="arena-details-heading"><p className="arena-eyebrow">{eventCategory(event.category)} <span /> {fee}</p><h2 id={titleId}>{event.title}</h2></div>
+        <div className="arena-details-heading"><p className="arena-eyebrow">{eventCategoryLabel(event.category)} <span /> {fee}</p><h2 id={titleId}>{event.title}</h2></div>
         <EventWhatsAppGroup eventId={event.id} eventTitle={event.title} eligible={isRegistered || isOwner} />
         <dl className="arena-logistics">
           <div><CalendarIcon /><dt>Date</dt><dd>{eventDate(event.date)}</dd></div>

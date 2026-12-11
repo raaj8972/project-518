@@ -239,6 +239,16 @@ export type AboutSettings = {
   stats: Array<{ value: string; label: string }>; // jsonb
   updated_at: string | null;
 };
+export type GalleryProfileTheme = 'violet' | 'emerald' | 'cyan' | 'amber' | 'rose';
+
+export interface GalleryProfileCategory {
+  id: string;
+  label: string;
+  subtitle?: string | null;
+  theme?: GalleryProfileTheme | null;
+  enabled?: boolean;
+}
+
 export interface GallerySettings {
   id: number;
   scroll_per_item: number; // base per-image scroll in px
@@ -248,6 +258,8 @@ export interface GallerySettings {
   reveal_enabled?: boolean; // enable pre-open reveal overlay
   reveal_duration_ms?: number; // duration in ms
   reveal_orientation?: 'horizontal' | 'vertical'; // direction of eye animation
+  show_profile_selector?: boolean; // show category chooser before gallery wall
+  profile_categories?: GalleryProfileCategory[] | null; // configurable gallery profile cards
   updated_at: string | null;
 }
 export type RoadmapMilestone = Database['public']['Tables']['roadmap_milestones']['Row'];
@@ -336,6 +348,7 @@ export interface DataContextType {
   toggleEventRegistration: (id: number) => Promise<void>;
   addGalleryImage: (image: Partial<GalleryImage>) => Promise<void>;
   updateGalleryImage: (id: number, image: Partial<GalleryImage>) => Promise<void>;
+  bulkUpdateGalleryImages?: (ids: number[], patch: Partial<GalleryImage>) => Promise<void>;
   deleteGalleryImage: (id: number) => Promise<void>;
   bulkDeleteGalleryImages?: (ids: number[]) => Promise<void>;
   deleteAllGalleryImages: () => Promise<void>;

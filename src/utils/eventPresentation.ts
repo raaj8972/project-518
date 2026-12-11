@@ -7,16 +7,80 @@ export const EVENT_POSTER_GUIDE = '1600 × 1000 px · 8:5 landscape · PNG, JPG 
 export const EVENT_CATEGORIES = ['Cultural', 'Academic'] as const;
 export const EVENT_FILTERS = ['All', ...EVENT_CATEGORIES] as const;
 
-export function eventCategory(value: unknown): string {
-  const category = value && typeof value === 'object' && 'name' in value ? value.name : value;
-  // Retired category labels stay visible under Cultural until an admin recategorises them.
-  return typeof category === 'string' && /^academ/i.test(category.trim()) ? 'Academic' : 'Cultural';
+type CategoryLike = string | { name?: string | null; order_position?: number | null };
+
+const extractCategoryName = (value: unknown): string => {
+  const category = value && typeof value === 'object' && 'name' in value ? (value as { name?: unknown }).name : value;
+  return typeof category === 'string' ? category.trim() : '';
+};
+
+export function availableEventCategories(
+  eventCategories?: readonly CategoryLike[],
+  events: readonly { category?: unknown }[] = []
+): string[] {
+  const seen = new Set<string>();
+  const categories: string[] = [];
+  const pushUnique = (value: unknown) => {
+    const label = extractCategoryName(value);
+    if (!label) return;
+    const key = label.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    categories.push(label);
+  };
+
+  if (Array.isArray(eventCategories) && eventCategories.length > 0) {
+    const sorted = [...eventCategories].sort((a, b) => {
+      const oa = typeof a === 'object' && a && a.order_position != null ? Number(a.order_position) : Number.MAX_SAFE_INTEGER;
+      const ob = typeof b === 'object' && b && b.order_position != null ? Number(b.order_position) : Number.MAX_SAFE_INTEGER;
+      return oa - ob;
+    });
+    sorted.forEach(pushUnique);
+  } else {
+    EVENT_CATEGORIES.forEach(pushUnique);
+  }
+
+  for (const event of events) {
+    pushUnique(event?.category);
+  }
+  return categories;
 }
 
-export function filterEventCatalog<T extends { title?: string; venue?: string | null; category?: unknown; visible?: boolean | null }>(events: T[], query: string, category: string, visibility: string): T[] {
+export function eventCategoryLabel(value: unknown, knownCategories?: readonly CategoryLike[]): string {
+  const raw = extractCategoryName(value);
+  const available = Array.isArray(knownCategories) && knownCategories.length > 0
+    ? availableEventCategories(knownCategories)
+    : [];
+  if (raw) {
+    const matched = available.find(item => item.toLowerCase() === raw.toLowerCase());
+    return matched || raw;
+  }
+  return available[0] || EVENT_CATEGORIES[0];
+}
+
+export function eventCategory(value: unknown, knownCategories?: readonly CategoryLike[]): string {
+  if (Array.isArray(knownCategories) && knownCategories.length > 0) {
+    return eventCategoryLabel(value, knownCategories);
+  }
+  const category = extractCategoryName(value);
+  // Retired category labels stay visible under Cultural until an admin recategorises them.
+  return /^academ/i.test(category) ? 'Academic' : 'Cultural';
+}
+
+export function filterEventCatalog<T extends { title?: string; venue?: string | null; category?: unknown; visible?: boolean | null }>(
+  events: T[],
+  query: string,
+  category: string,
+  visibility: string,
+  knownCategories?: readonly CategoryLike[]
+): T[] {
   const search = query.trim().toLocaleLowerCase();
+  const target = category.trim().toLowerCase();
+  const useKnown = Array.isArray(knownCategories) && knownCategories.length > 0;
   return events.filter(event => (!search || `${event.title || ''} ${event.venue || ''}`.toLocaleLowerCase().includes(search))
-    && (category === 'All' || eventCategory(event.category) === category)
+    && (category === 'All' || (useKnown
+      ? eventCategory(event.category, knownCategories).toLowerCase() === target
+      : eventCategory(event.category) === category))
     && (visibility === 'all' || (visibility === 'hidden' ? event.visible === false : event.visible !== false)));
 }
 

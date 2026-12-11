@@ -51,6 +51,8 @@ export const DEFAULT_GALLERY_SETTINGS: GallerySettings = {
   reveal_enabled: true,
   reveal_duration_ms: 1000,
   reveal_orientation: 'horizontal',
+  show_profile_selector: true,
+  profile_categories: null,
   updated_at: null
 };
 

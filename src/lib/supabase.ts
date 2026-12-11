@@ -283,21 +283,27 @@ export interface Database {
           name: string
           color: string
           description: string
+          order_position: number | null
           created_at: string
+          updated_at: string | null
         }
         Insert: {
           id?: number
           name: string
           color: string
           description: string
+          order_position?: number | null
           created_at?: string
+          updated_at?: string | null
         }
         Update: {
           id?: number
           name?: string
           color?: string
           description?: string
+          order_position?: number | null
           created_at?: string
+          updated_at?: string | null
         }
       }
       events: {
@@ -528,6 +534,14 @@ export interface Database {
           reveal_enabled: boolean
           reveal_duration_ms: number
           reveal_orientation: 'horizontal' | 'vertical'
+          show_profile_selector: boolean
+          profile_categories: Array<{
+            id: string
+            label: string
+            subtitle?: string | null
+            theme?: 'violet' | 'emerald' | 'cyan' | 'amber' | 'rose' | null
+            enabled?: boolean
+          }> | null
           updated_at: string
         }
         Insert: {
@@ -539,6 +553,14 @@ export interface Database {
           reveal_enabled?: boolean
           reveal_duration_ms?: number
           reveal_orientation?: 'horizontal' | 'vertical'
+          show_profile_selector?: boolean
+          profile_categories?: Array<{
+            id: string
+            label: string
+            subtitle?: string | null
+            theme?: 'violet' | 'emerald' | 'cyan' | 'amber' | 'rose' | null
+            enabled?: boolean
+          }> | null
           updated_at?: string
         }
         Update: {
@@ -550,6 +572,14 @@ export interface Database {
           reveal_enabled?: boolean
           reveal_duration_ms?: number
           reveal_orientation?: 'horizontal' | 'vertical'
+          show_profile_selector?: boolean
+          profile_categories?: Array<{
+            id: string
+            label: string
+            subtitle?: string | null
+            theme?: 'violet' | 'emerald' | 'cyan' | 'amber' | 'rose' | null
+            enabled?: boolean
+          }> | null
           updated_at?: string
         }
       }

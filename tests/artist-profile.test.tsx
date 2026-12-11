@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import React,{act} from 'react';
 import {createRoot,type Root} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
@@ -56,4 +58,11 @@ it('shows an inline live About preview without opening a dialog or locking the e
 
 it('reloads a selected Spotify player when chosen again and clears its loading state',async()=>{
  await mount();await click('Spotify player');const first=document.querySelector('iframe')!;await act(async()=>first.dispatchEvent(new Event('load')));expect(document.querySelector('.artist-profile-player-loading')).toBeNull();await click('Spotify player');const next=document.querySelector('iframe')!;expect(next).not.toBe(first);expect(document.querySelector('.artist-profile-player-loading')).not.toBeNull();await act(async()=>next.dispatchEvent(new Event('load')));expect(document.querySelector('.artist-profile-player-loading')).toBeNull();
+});
+
+it('centers the modal dialog without putting display:flex directly on the open dialog element',()=>{
+ const css=readFileSync(resolve(process.cwd(),'src/styles/ArtistProfile.css'),'utf8');
+ expect(css).toMatch(/\.artist-profile-dialog:not\(\.artist-profile-inline\)\{[^}]*position:fixed;[^}]*inset:0;[^}]*margin:auto;/);
+ expect(css).toMatch(/\.artist-profile-dialog\[open\]\{display:block;\}/);
+ expect(css).not.toMatch(/\.artist-profile-dialog\[open\]\{[^}]*display:flex/);
 });

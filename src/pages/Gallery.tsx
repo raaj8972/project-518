@@ -3,6 +3,8 @@ import { useData } from '../context/DataContext';
 import { NetflixGallery } from '../components/gallery/NetflixGallery';
 import { SEO } from '../components/SEO';
 import { supabase } from '../lib/supabase';
+import type { GalleryProfileTheme } from '../types/data';
+import { resolveGalleryProfiles, shouldShowGalleryProfiles, type GalleryProfileItem } from '../utils/galleryCategories';
 
 const AlternatingIcon = ({ icons, intervalMs, className }: { icons: string[], intervalMs: number, className?: string }) => {
   const [index, setIndex] = React.useState(0);
@@ -59,54 +61,69 @@ const AcademicAnimated = () => (
   </div>
 );
 
-const ProfileSelection = ({ onSelect }: { onSelect: (category: string | null) => void }) => {
+const AmberAnimated = () => (
+  <div className="w-full h-full bg-gradient-to-br from-[#2b1705] via-[#6b3410] to-[#c26d1f] relative overflow-hidden flex items-center justify-center">
+    <div className="absolute inset-0 opacity-25 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-amber-300 to-transparent animate-pulse-slow"></div>
+    <div className="relative z-10 flex items-center justify-center text-4xl md:text-5xl">
+      <AlternatingIcon icons={['✨', '📸', '🎬', '🏆', '🎭', '🌟']} intervalMs={1400} />
+    </div>
+  </div>
+);
+
+const RoseAnimated = () => (
+  <div className="w-full h-full bg-gradient-to-br from-[#2b0918] via-[#6e1639] to-[#b83260] relative overflow-hidden flex items-center justify-center">
+    <div className="absolute inset-0 opacity-25 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-rose-300 to-transparent animate-pulse-slow"></div>
+    <div className="relative z-10 flex items-center justify-center text-4xl md:text-5xl">
+      <AlternatingIcon icons={['🎨', '🎶', '💐', '💃', '🎇', '🪄']} intervalMs={1500} />
+    </div>
+  </div>
+);
+
+const renderThemeArtwork = (theme: GalleryProfileTheme) => {
+  if (theme === 'emerald') return <SportsAnimated />;
+  if (theme === 'cyan') return <AcademicAnimated />;
+  if (theme === 'amber') return <AmberAnimated />;
+  if (theme === 'rose') return <RoseAnimated />;
+  return <CulturalAnimated />;
+};
+
+const ProfileSelection = ({
+  profiles,
+  onSelect
+}: {
+  profiles: GalleryProfileItem[];
+  onSelect: (category: string | null) => void;
+}) => {
   const [clickedProfile, setClickedProfile] = React.useState<string | null>(null);
 
-  const profiles = [
-    {
-      name: 'Cultural',
-      component: <CulturalAnimated />,
-      colorClass: 'text-fuchsia-300 group-hover:text-fuchsia-400 group-hover:drop-shadow-[0_0_12px_rgba(232,121,249,0.9)]'
-    },
-    {
-      name: 'Sports',
-      component: <SportsAnimated />,
-      colorClass: 'text-emerald-300 group-hover:text-emerald-400 group-hover:drop-shadow-[0_0_12px_rgba(52,211,153,0.9)]'
-    },
-    {
-      name: 'Academic',
-      component: <AcademicAnimated />,
-      colorClass: 'text-cyan-300 group-hover:text-cyan-400 group-hover:drop-shadow-[0_0_12px_rgba(34,211,238,0.9)]'
-    }
-  ];
-
-  const handleSelect = (name: string) => {
+  const handleSelect = (profileId: string) => {
     if (clickedProfile) return;
-    setClickedProfile(name);
+    setClickedProfile(profileId);
     setTimeout(() => {
-      onSelect(name);
+      onSelect(profileId);
     }, 700); // Wait for transition
   };
 
   return (
-    <div className={`flex flex-col items-center justify-center min-h-[80vh] px-4 transition-all duration-700 ease-in-out ${clickedProfile ? 'opacity-0 scale-105' : 'opacity-100 scale-100 animate-slide-up-fade'}`}>
-      <h1 className={`text-3xl md:text-5xl font-bold mb-10 bg-gradient-to-r from-pink-300 via-purple-300 to-cyan-300 bg-clip-text text-transparent drop-shadow-[0_0_15px_rgba(255,255,255,0.3)] font-sans tracking-tight transition-opacity duration-300 ${clickedProfile ? 'opacity-0' : 'opacity-100'}`}>Which memories will you relive?</h1>
-      <div className="flex flex-wrap justify-center gap-6 md:gap-8 max-w-4xl">
+    <div className={`gallery-profile-stage transition-all duration-700 ease-in-out ${clickedProfile ? 'opacity-0 scale-105' : 'opacity-100 scale-100 animate-slide-up-fade'}`}>
+      <h1 className={`gallery-profile-heading transition-opacity duration-300 ${clickedProfile ? 'opacity-0' : 'opacity-100'}`}>Which memories will you relive?</h1>
+      <div className="gallery-profiles-row">
         {profiles.map((p) => {
-          const isClicked = clickedProfile === p.name;
+          const isClicked = clickedProfile === p.id;
           const isOtherClicked = clickedProfile && !isClicked;
-          
+
           return (
-            <div 
-              key={p.name}
-              onClick={() => handleSelect(p.name)}
-              className={`group flex flex-col items-center cursor-pointer transition-all duration-500 ease-out
+            <button
+              type="button"
+              key={p.id}
+              onClick={() => handleSelect(p.id)}
+              className={`gallery-profile-card group transition-all duration-500 ease-out
                 ${isClicked ? 'scale-110 z-10' : ''} 
                 ${isOtherClicked ? 'opacity-0 scale-95' : 'hover:scale-105'}
               `}
             >
-              <div className={`w-28 h-28 md:w-40 md:h-40 rounded-md mb-4 shadow-xl border-4 transition-all overflow-hidden relative ${isClicked ? 'border-white' : 'border-transparent group-hover:border-white'}`}>
-                {p.component}
+              <div className={`gallery-profile-artwork rounded-md mb-4 shadow-xl border-4 transition-all overflow-hidden relative ${isClicked ? 'border-white' : 'border-transparent group-hover:border-white'}`}>
+                {renderThemeArtwork(p.theme)}
                 <div className={`absolute inset-0 transition-colors duration-500 ${isClicked ? 'bg-transparent' : 'bg-black/40 group-hover:bg-transparent'}`} />
                 {isClicked && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm">
@@ -114,10 +131,10 @@ const ProfileSelection = ({ onSelect }: { onSelect: (category: string | null) =>
                   </div>
                 )}
               </div>
-              <span className={`font-sans font-medium text-xl md:text-2xl transition-all duration-300 ${isClicked ? 'text-white drop-shadow-[0_0_15px_rgba(255,255,255,0.8)]' : p.colorClass}`}>
-                {p.name}
+              <span className={`gallery-profile-label${isClicked ? ' is-selected' : ''}`}>
+                {p.label}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -126,8 +143,12 @@ const ProfileSelection = ({ onSelect }: { onSelect: (category: string | null) =>
 };
 
 export const Gallery: React.FC = () => {
-  const { galleryImages, loading, sanitizeUrl, loadGalleryImages } = useData() as any;
-  const [selectedCategory, setSelectedCategory] = React.useState<string | null | undefined>(undefined);
+  const { galleryImages = [], eventCategories = [], gallerySettings, loading, sanitizeUrl, loadGalleryImages } = useData() as any;
+  const [selectedCategory, setSelectedCategory] = React.useState<string | null | undefined>(() => {
+    if (typeof window === 'undefined') return undefined;
+    const param = new URLSearchParams(window.location.search).get('category')?.trim();
+    return param || undefined;
+  });
 
   useEffect(() => {
     loadGalleryImages?.();
@@ -135,8 +156,20 @@ export const Gallery: React.FC = () => {
 
   // Memoized filtered images
   const filteredImages = useMemo(() => {
-    return galleryImages.filter((img: any) => img.src && img.src.trim() !== '');
+    return (galleryImages || []).filter((img: any) => img.src && img.src.trim() !== '');
   }, [galleryImages]);
+
+  const activeProfiles = useMemo(
+    () => resolveGalleryProfiles(gallerySettings, filteredImages, { eventCategories }),
+    [gallerySettings, filteredImages, eventCategories]
+  );
+  const showProfiles = useMemo(
+    () => shouldShowGalleryProfiles(gallerySettings, activeProfiles),
+    [gallerySettings, activeProfiles]
+  );
+  const effectiveCategory = selectedCategory !== undefined
+    ? selectedCategory
+    : (showProfiles ? undefined : null);
 
   // Format images for NetflixGallery
   const netflixImages = useMemo(() => filteredImages.map((img: any) => {
@@ -171,11 +204,15 @@ export const Gallery: React.FC = () => {
   }), [filteredImages, sanitizeUrl]);
 
   const filteredNetflixImages = useMemo(() => {
-    if (!selectedCategory) return netflixImages;
-    return netflixImages.filter((img: any) => 
-      img.category?.toLowerCase() === selectedCategory.toLowerCase()
-    );
-  }, [netflixImages, selectedCategory]);
+    if (!effectiveCategory) return netflixImages;
+    const key = effectiveCategory.trim().toLowerCase();
+    const matchedProfile = activeProfiles.find(p => p.id.trim().toLowerCase() === key);
+    const labelKey = matchedProfile?.label.trim().toLowerCase();
+    return netflixImages.filter((img: any) => {
+      const catKey = String(img.category || '').trim().toLowerCase();
+      return catKey === key || (labelKey ? catKey === labelKey : false);
+    });
+  }, [netflixImages, effectiveCategory, activeProfiles]);
 
   return (
     <div className="nebula-theme min-h-screen relative flex flex-col pt-20">
@@ -195,21 +232,24 @@ export const Gallery: React.FC = () => {
       )}
 
       {/* Netflix Profile Selection */}
-      {!loading && selectedCategory === undefined && (
-        <ProfileSelection onSelect={setSelectedCategory} />
+      {!loading && effectiveCategory === undefined && (
+        <ProfileSelection profiles={activeProfiles} onSelect={setSelectedCategory} />
       )}
 
       {/* Netflix Gallery Content */}
-      {!loading && selectedCategory !== undefined && (
+      {!loading && effectiveCategory !== undefined && (
         <div className="w-full flex-1 animate-scale-fade">
-             <div className="px-4 md:px-12 mb-6 mt-4 flex items-center gap-4">
-                <button 
-                  onClick={() => setSelectedCategory(undefined)}
-                  className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-md font-sans transition-colors"
-                >
-                  ← Back to Profiles
-                </button>
-             </div>
+             {showProfiles && (
+               <div className="px-4 md:px-12 mb-6 mt-4 flex items-center gap-4">
+                  <button 
+                    type="button"
+                    onClick={() => setSelectedCategory(undefined)}
+                    className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-md font-sans transition-colors"
+                  >
+                    ← Back to Profiles
+                  </button>
+               </div>
+             )}
              <NetflixGallery 
                images={filteredNetflixImages} 
                onPhotoView={async (id) => {
@@ -229,6 +269,73 @@ export const Gallery: React.FC = () => {
           color: #ffffff;
           font-family: 'Crimson Text', serif;
           min-height: 100vh;
+        }
+
+        .gallery-profile-stage {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          min-height: 78vh;
+          padding: 24px 16px;
+        }
+
+        .gallery-profiles-row {
+          display: flex;
+          flex-direction: row;
+          flex-wrap: wrap;
+          justify-content: center;
+          align-items: flex-start;
+          gap: clamp(20px, 4vw, 44px);
+          width: 100%;
+          max-width: 960px;
+          margin-inline: auto;
+        }
+
+        .gallery-profile-card {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          flex: 0 0 auto;
+          width: auto;
+          background: transparent;
+          border: 0;
+          padding: 0;
+          cursor: pointer;
+        }
+
+        .gallery-profile-artwork {
+          width: clamp(112px, 16vw, 160px);
+          height: clamp(112px, 16vw, 160px);
+        }
+
+        body .gallery-profile-stage .gallery-profile-heading {
+          color: #f6ead0;
+          -webkit-text-fill-color: #f6ead0;
+          background: none;
+          font-size: clamp(1.85rem, 4.4vw, 3.15rem);
+          font-weight: 700;
+          line-height: 1.15;
+          letter-spacing: -0.02em;
+          margin: 0 0 2.5rem;
+          text-align: center;
+          text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
+        }
+
+        .gallery-profile-label {
+          color: #f5eedb;
+          font-family: system-ui, -apple-system, sans-serif;
+          font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+          font-weight: 600;
+          letter-spacing: 0.01em;
+          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+          transition: color 0.25s ease;
+        }
+
+        .gallery-profile-card:hover .gallery-profile-label,
+        .gallery-profile-label.is-selected {
+          color: #ffffff;
         }
 
         @keyframes scaleFadeIn {

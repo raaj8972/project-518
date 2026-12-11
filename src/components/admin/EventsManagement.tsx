@@ -6,7 +6,7 @@ import { useApprovals } from '../../hooks/useApprovals';
 import { getEventWhatsAppGroup } from '../../services/eventWhatsAppGroups';
 import { supabase } from '../../lib/supabase';
 import { canRegisterNow } from '../../utils/eventUtils';
-import { EVENT_CATEGORIES, EVENT_POSTER_GUIDE, eventCategory, eventDate, eventLink, eventTime, filterEventCatalog } from '../../utils/eventPresentation';
+import { EVENT_POSTER_GUIDE, availableEventCategories, eventCategory, eventDate, eventLink, eventTime, filterEventCatalog } from '../../utils/eventPresentation';
 import { BRAND_YEAR } from '../../constants/brand';
 import type { Event } from '../../types/data';
 import EventWinnersEditor from './EventWinnersEditor';
@@ -24,8 +24,8 @@ interface EditorSession { key: string; id?: number; initial: EventEditorDraft; o
 const progressKey = (id?: number) => 'admin_event_save_progress_' + (id ?? 'new');
 const messageOf = (reason: unknown) => reason instanceof Error ? reason.message : 'The action could not complete. Please try again.';
 
-export const EventsManagement = () => {
-  const { events = [], eventCoordinators = [], eventWinners = [], homepageSettings, siteSettings, loading, eventsError, connectionStatus, refreshAll,
+export const EventsManagement = ({ onOpenCategories }: { onOpenCategories?: () => void } = {}) => {
+  const { events = [], eventCategories = [], eventCoordinators = [], eventWinners = [], homepageSettings, siteSettings, loading, eventsError, connectionStatus, refreshAll,
     addEventWithCoordinators, updateEvent, deleteEvent, reorderEvents, addEventCoordinator, updateEventCoordinator, deleteEventCoordinator, addNotification } = useData();
   const { checkRequiresApproval, submitForApproval } = useApprovals();
   const savingProgress = useSavingProgress();
@@ -47,7 +47,8 @@ export const EventsManagement = () => {
   const operation = useRef(false);
   const dragIndex = useRef<number | null>(null);
   useEffect(() => { const timer = window.setInterval(() => setClock(value => value + 1), 30_000); return () => window.clearInterval(timer); }, []);
-  const filtered = useMemo(() => filterEventCatalog(events, query, category, visibility), [events, query, category, visibility]);
+  const categoryOptions = useMemo(() => availableEventCategories(eventCategories, events), [eventCategories, events]);
+  const filtered = useMemo(() => filterEventCatalog(events, query, category, visibility, eventCategories), [events, query, category, visibility, eventCategories]);
   const shown = filtered.filter(event => registration === 'all' || (registration === 'open' ? canRegisterNow(event) : registration === 'featured' ? event.featured : !canRegisterNow(event)));
   const totalRegistrations = events.reduce((sum, event) => sum + Math.max(0, Number(event.current_registrations) || 0), 0);
   const configuredTypes = (siteSettings as unknown as { registration_participant_types?: unknown })?.registration_participant_types;
@@ -67,7 +68,7 @@ export const EventsManagement = () => {
     if (operation.current) return;
     await run(async () => {
       if (!event) {
-        const unfinished = loadProgress(undefined, makeEventDraft());
+        const unfinished = loadProgress(undefined, makeEventDraft(undefined, [], '', eventCategories));
         if (unfinished.id != null && unfinished.payload) {
           const saved = events.find(row => row.id === unfinished.id) || { ...JSON.parse(unfinished.payload), id: unfinished.id } as Event;
           const localDraft = localStorage.getItem(draftKey());
@@ -77,7 +78,7 @@ export const EventsManagement = () => {
         }
       }
       const group = event ? await getEventWhatsAppGroup(event.id) : '';
-      const initial = makeEventDraft(event, event ? eventCoordinators.filter(coord => coord.event_id === event!.id) : [], group || '');
+      const initial = makeEventDraft(event, event ? eventCoordinators.filter(coord => coord.event_id === event!.id) : [], group || '', eventCategories);
       setEditor({ key: crypto.randomUUID(), id: event?.id, initial, original: event, progress: loadProgress(event?.id, initial) });
     }, event?.id);
   };
@@ -93,7 +94,7 @@ export const EventsManagement = () => {
     if (!editor) return;
     const problem = validateEventDraft(draft); if (problem) throw new Error(problem.message);
     const checkpoint = () => { try { localStorage.setItem(progressKey(editor.id), JSON.stringify(editor.progress)); } catch { /* Saving still works when local storage is disabled. */ } };
-    const payload = serializeEventDraft(draft);
+    const payload = serializeEventDraft(draft, eventCategories);
     const coords = draft.coordinators.filter(coord => coord.name.trim());
     const steps = savingProgress.withSteps(2, 'Saving event…');
     try {
@@ -139,7 +140,7 @@ export const EventsManagement = () => {
         const needsApproval = await checkRequiresApproval();
         for (const row of rows) {
           try {
-            const draft = makeEventDraft(row as unknown as Event);
+            const draft = makeEventDraft(row as unknown as Event, [], '', eventCategories);
             draft.fields.date = /^\d{4}-\d{2}-\d{2}$/.test(String(row.date)) ? String(row.date) : '';
             if (!eventLink(draft.fields.image)) draft.fields.image = '';
             const problem = validateEventDraft(draft); if (problem) throw new Error(problem.message);
@@ -150,7 +151,7 @@ export const EventsManagement = () => {
               const upload = await supabase.storage.from('event-images').upload(path, file, { upsert: false }); if (upload.error) throw upload.error;
               draft.fields.image = supabase.storage.from('event-images').getPublicUrl(path).data.publicUrl;
             } else if (!eventLink(draft.fields.image)) draft.fields.image = '';
-            const payload = serializeEventDraft(draft);
+            const payload = serializeEventDraft(draft, eventCategories);
             const contacts = Array.isArray(row.coordinators) ? row.coordinators : [];
             if (needsApproval) { const result = await submitForApproval('event', 'create', { ...payload, coordinators: contacts }); if (!result.success) throw new Error(result.error); }
             else await addEventWithCoordinators({ ...payload, current_registrations: 0 } as Partial<Event>, contacts as { name: string; phone?: string }[]);
@@ -166,10 +167,10 @@ export const EventsManagement = () => {
   return <section className="events-admin-workspace" aria-label="Events management">
     <header className="events-admin-heading"><div><span>WEBSITE / EVENTS</span><h2>Your event lineup</h2><p>Plan the details. Open registrations. Keep your participants in the loop.</p></div><button type="button" className="event-admin-button is-primary" disabled={busy} onClick={() => void openEditor()}><PlusIcon />Add event</button></header>
     <div className="events-admin-summary"><span><strong>{events.length}</strong>All events</span><span><strong>{events.filter(event => event.visible !== false).length}</strong>Published</span><span><strong>{events.filter(event => event.featured && event.visible !== false).length}</strong>Homepage highlights</span><span><strong>{totalRegistrations}</strong>Registrations</span></div>
-    <div className="events-admin-tools"><div><button type="button" className="event-admin-button is-secondary" disabled={busy || events.length < 2} onClick={() => setOrder(events.map(event => event.id))}><LayersReorder />Reorder events</button><button type="button" className="event-admin-button is-secondary" disabled={busy} onClick={() => setScannerOpen(true)}><FileTextIcon />Import with AI</button></div><button type="button" className="event-admin-button is-quiet" disabled={busy} onClick={() => setBrandOpen(true)}><EnvelopeClosedIcon />Email branding</button></div>
+    <div className="events-admin-tools"><div><button type="button" className="event-admin-button is-secondary" disabled={busy || events.length < 2} onClick={() => setOrder(events.map(event => event.id))}><LayersReorder />Reorder events</button><button type="button" className="event-admin-button is-secondary" disabled={busy} onClick={() => setScannerOpen(true)}><FileTextIcon />Import with AI</button>{onOpenCategories && <button type="button" className="event-admin-button is-secondary" disabled={busy} onClick={onOpenCategories}>Categories</button>}</div><button type="button" className="event-admin-button is-quiet" disabled={busy} onClick={() => setBrandOpen(true)}><EnvelopeClosedIcon />Email branding</button></div>
     {eventsError && <div className="event-admin-feedback is-error" role="alert">{eventsError} <button type="button" className="event-admin-text" disabled={busy} onClick={() => void refreshAll()}>Retry loading</button></div>}
     {feedback && <div className={'event-admin-feedback' + (feedback.error ? ' is-error' : '')} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</div>}
-    <div className="events-admin-catalog"><header><label className="events-admin-search"><MagnifyingGlassIcon /><span className="sr-only">Search events</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search event name or venue…" /></label><label className="events-admin-filter"><span>Category</span><select value={category} onChange={event => setCategory(event.target.value)}><option value="All">All categories</option>{EVENT_CATEGORIES.map(value => <option key={value}>{value}</option>)}</select></label><label className="events-admin-filter"><span>Publication</span><select value={visibility} onChange={event => setVisibility(event.target.value)}><option value="all">All events</option><option value="published">Published</option><option value="hidden">Hidden</option></select></label><label className="events-admin-filter"><span>Registration</span><select value={registration} onChange={event => setRegistration(event.target.value)}><option value="all">All statuses</option><option value="open">Open now</option><option value="closed">Closed / scheduled</option><option value="featured">Homepage highlights</option></select></label></header>
+    <div className="events-admin-catalog"><header><label className="events-admin-search"><MagnifyingGlassIcon /><span className="sr-only">Search events</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search event name or venue…" /></label><label className="events-admin-filter"><span>Category</span><select value={category} onChange={event => setCategory(event.target.value)}><option value="All">All categories</option>{categoryOptions.map(value => <option key={value}>{value}</option>)}</select></label><label className="events-admin-filter"><span>Publication</span><select value={visibility} onChange={event => setVisibility(event.target.value)}><option value="all">All events</option><option value="published">Published</option><option value="hidden">Hidden</option></select></label><label className="events-admin-filter"><span>Registration</span><select value={registration} onChange={event => setRegistration(event.target.value)}><option value="all">All statuses</option><option value="open">Open now</option><option value="closed">Closed / scheduled</option><option value="featured">Homepage highlights</option></select></label></header>
       <div className="events-admin-result-count"><span role="status">{shown.length} of {events.length} events</span>{(query || category !== 'All' || visibility !== 'all' || registration !== 'all') && <button type="button" className="event-admin-text" onClick={clearFilters}>Clear filters</button>}</div>
       <div className="events-admin-table-heading" aria-hidden="true"><span>Event</span><span>Schedule & venue</span><span>Registrations</span><span>Status</span><span /></div>
       {loading && !events.length ? <div className="events-admin-loading" role="status">{[0, 1, 2].map(item => <div key={item}><i /><span /><span /></div>)}<span className="sr-only">Loading events…</span></div> : shown.map(event => {
@@ -177,7 +178,7 @@ export const EventsManagement = () => {
         const scheduled = event.registration_timer_enabled && event.registration_opens_at && Date.parse(event.registration_opens_at) > Date.now();
         const winnerCount = eventWinners.filter(winner => winner.event_id === event.id).length;
         return <article className="events-admin-row" key={event.id} aria-label={event.title}>
-          <div className="events-admin-row__identity"><span className="events-admin-row__poster">{eventLink(event.image) || event.image?.startsWith('/') ? <img src={event.image} alt="" loading="lazy" onError={change => { change.currentTarget.hidden = true; }} /> : <ImageIcon />}</span><div><span>{eventCategory(event.category)}{event.featured && <small><StarFilledIcon />Homepage</small>}</span><button type="button" disabled={busy} onClick={() => void openEditor(event)}>{event.title}</button><p>{event.date ? (event as unknown as { registration_default_mode?: string }).registration_default_mode === 'team' ? 'Team event' : 'Individual entry' : 'Schedule to be announced'}</p></div></div>
+          <div className="events-admin-row__identity"><span className="events-admin-row__poster">{eventLink(event.image) || event.image?.startsWith('/') ? <img src={event.image} alt="" loading="lazy" onError={change => { change.currentTarget.hidden = true; }} /> : <ImageIcon />}</span><div><span>{eventCategory(event.category, eventCategories)}{event.featured && <small><StarFilledIcon />Homepage</small>}</span><button type="button" disabled={busy} onClick={() => void openEditor(event)}>{event.title}</button><p>{event.date ? (event as unknown as { registration_default_mode?: string }).registration_default_mode === 'team' ? 'Team event' : 'Individual entry' : 'Schedule to be announced'}</p></div></div>
           <div className="events-admin-row__schedule"><span>{eventDate(event.date)}</span><small>{eventTime(event.time)}</small><small>{event.venue || 'Venue to be announced'}</small></div>
           <div className="events-admin-row__registrations"><strong>{Math.max(0, Number(event.current_registrations) || 0)}{event.max_participants ? <small> / {event.max_participants}</small> : null}</strong><span>{open ? 'Accepting entries' : scheduled ? 'Opening scheduled' : 'Not accepting entries'}</span></div>
           <div className="events-admin-row__status"><span className={'event-admin-badge' + (event.visible !== false ? ' is-positive' : '')}>{event.visible !== false ? 'Published' : 'Hidden'}</span><small>{open ? 'Registration open' : scheduled ? 'Registration scheduled' : 'Registration closed'}</small></div>
@@ -195,13 +196,13 @@ export const EventsManagement = () => {
       {!loading && !shown.length && <div className="events-admin-empty"><CalendarIcon /><h3>{events.length ? 'No matching events' : eventsError || connectionStatus === 'offline' || connectionStatus === 'degraded' ? 'Events could not load' : 'Your lineup starts here'}</h3><p>{events.length ? 'Try another name, category or publication status.' : 'Create an event with its rules, poster and registration details.'}</p><button type="button" className="event-admin-button is-secondary" onClick={() => events.length ? clearFilters() : eventsError || connectionStatus !== 'ok' ? void refreshAll() : void openEditor()}>{events.length ? 'Clear filters' : eventsError || connectionStatus !== 'ok' ? 'Retry' : 'Add your first event'}</button></div>}
     </div>
     <details className="events-admin-guide"><summary>Poster and publishing guide</summary><p>{EVENT_POSTER_GUIDE}. The public card adds titles and a dark fade automatically. Homepage highlights follow the Featured setting, and past or hidden events are excluded.</p></details>
-    {editor && <EventEditorDialog key={editor.key} initial={editor.initial} eventId={editor.id} participantTypes={participantTypes} onClose={() => setEditor(null)} onSave={saveEditor} />}
+    {editor && <EventEditorDialog key={editor.key} initial={editor.initial} eventId={editor.id} participantTypes={participantTypes} categoryOptions={categoryOptions} onClose={() => setEditor(null)} onSave={saveEditor} />}
     {brandOpen && <EventEmailBranding logo={homepageSettings?.brand_logo_url} year={homepageSettings?.brand_year || BRAND_YEAR} onClose={() => setBrandOpen(false)} />}
     {scannerOpen && <AIEventScanner onScanComplete={importEvents} onCancel={() => setScannerOpen(false)} />}
     {notifyEvent && <EventNotificationDialog event={notifyEvent} onClose={() => setNotifyEvent(null)} onSend={(draft: EventMailDraft) => sendEventUpdate(notifyEvent, draft)} />}
     {winnersEvent && <EventAdminDialog title="Event winners" description={winnersEvent.title} onClose={() => setWinnersEvent(null)}><div className="event-admin-dialog__body event-admin-winners"><EventWinnersEditor eventId={winnersEvent.id} /></div></EventAdminDialog>}
     {deleting && <EventAdminDialog title="Delete event?" description={deleting.title} onClose={() => setDeleting(null)} busy={busy} footer={<><span>This removes the event from the website.</span><div><button type="button" className="event-admin-button is-secondary" disabled={busy} onClick={() => setDeleting(null)}>Cancel</button><button type="button" className="event-admin-button is-danger" disabled={busy} onClick={() => void removeEvent()}><TrashIcon />{busy ? 'Deleting…' : 'Delete event'}</button></div></>}><div className="event-admin-dialog__body"><p>This event and its publication details will be removed. This action cannot be undone.</p>{feedback?.error && <p className="event-admin-feedback is-error" role="alert">{feedback.text}</p>}</div></EventAdminDialog>}
-    {order && <EventAdminDialog title="Arrange the event lineup" description="This order is used in the public event catalog. Homepage highlights also follow their dates." onClose={() => setOrder(null)} busy={busy} footer={<><span>{order.length} events</span><div><button type="button" className="event-admin-button is-secondary" disabled={busy} onClick={() => setOrder(null)}>Cancel</button><button type="button" className="event-admin-button is-primary" disabled={busy} onClick={() => void saveOrder()}>{busy ? 'Saving…' : 'Save order'}</button></div></>}><div className="event-admin-dialog__body event-admin-order">{feedback?.error && <p className="event-admin-feedback is-error" role="alert">{feedback.text}</p>}{order.map((id, index) => { const event = events.find(row => row.id === id); return event && <div key={id} draggable={!busy} onDragStart={() => { dragIndex.current = index; }} onDragEnd={() => { dragIndex.current = null; }} onDragOver={change => { change.preventDefault(); if (dragIndex.current == null || dragIndex.current === index || busy) return; const next = [...order]; const [item] = next.splice(dragIndex.current, 1); next.splice(index, 0, item); dragIndex.current = index; setOrder(next); }}><span>{String(index + 1).padStart(2, '0')}</span><strong>{event.title}<small>{eventCategory(event.category)}</small></strong><button type="button" className="event-admin-icon" aria-label={'Move ' + event.title + ' up'} disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUpIcon /></button><button type="button" className="event-admin-icon" aria-label={'Move ' + event.title + ' down'} disabled={busy || index === order.length - 1} onClick={() => move(index, 1)}><ArrowDownIcon /></button></div>; })}</div></EventAdminDialog>}
+    {order && <EventAdminDialog title="Arrange the event lineup" description="This order is used in the public event catalog. Homepage highlights also follow their dates." onClose={() => setOrder(null)} busy={busy} footer={<><span>{order.length} events</span><div><button type="button" className="event-admin-button is-secondary" disabled={busy} onClick={() => setOrder(null)}>Cancel</button><button type="button" className="event-admin-button is-primary" disabled={busy} onClick={() => void saveOrder()}>{busy ? 'Saving…' : 'Save order'}</button></div></>}><div className="event-admin-dialog__body event-admin-order">{feedback?.error && <p className="event-admin-feedback is-error" role="alert">{feedback.text}</p>}{order.map((id, index) => { const event = events.find(row => row.id === id); return event && <div key={id} draggable={!busy} onDragStart={() => { dragIndex.current = index; }} onDragEnd={() => { dragIndex.current = null; }} onDragOver={change => { change.preventDefault(); if (dragIndex.current == null || dragIndex.current === index || busy) return; const next = [...order]; const [item] = next.splice(dragIndex.current, 1); next.splice(index, 0, item); dragIndex.current = index; setOrder(next); }}><span>{String(index + 1).padStart(2, '0')}</span><strong>{event.title}<small>{eventCategory(event.category, eventCategories)}</small></strong><button type="button" className="event-admin-icon" aria-label={'Move ' + event.title + ' up'} disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUpIcon /></button><button type="button" className="event-admin-icon" aria-label={'Move ' + event.title + ' down'} disabled={busy || index === order.length - 1} onClick={() => move(index, 1)}><ArrowDownIcon /></button></div>; })}</div></EventAdminDialog>}
   </section>;
 };
 function LayersReorder() { return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" /><path d="m11 2 3 2-3 2M5 10l-3 2 3 2" /></svg>; }

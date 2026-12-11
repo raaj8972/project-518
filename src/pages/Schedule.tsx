@@ -7,10 +7,11 @@ import ScheduleHeader from '../components/Schedule/ScheduleHeader';
 import ScheduleTypeToggle from '../components/Schedule/ScheduleTypeToggle';
 import DailyScheduleSection from '../components/Schedule/DailyScheduleSection';
 import { scheduleCategory, scheduleDate, scheduleDayType, sortSchedule, type ScheduleType } from '../utils/schedulePresentation';
+import { availableEventCategories } from '../utils/eventPresentation';
 import '../styles/Schedule.css';
 
 export const Schedule = () => {
-  const { schedule = [], events = [], siteSettings, homepageSettings, loading, scheduleError, connectionStatus, refreshAll } = useData();
+  const { schedule = [], events = [], eventCategories = [], siteSettings, homepageSettings, loading, scheduleError, connectionStatus, refreshAll } = useData();
   const [now, setNow] = useState(() => new Date());
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
@@ -25,7 +26,12 @@ export const Schedule = () => {
   const availableTypes = useMemo(() => (['prelims', 'mains'] as const).filter(type => schedule.some(day => scheduleDayType(day) === type)), [schedule]);
   const effectiveType = availableTypes.includes(scheduleType) || !availableTypes.length ? scheduleType : availableTypes[0];
   const days = useMemo(() => sortSchedule(schedule.filter(day => scheduleDayType(day) === effectiveType)), [schedule, effectiveType]);
-  const allCategories = useMemo(() => [...new Set(days.flatMap(day => day.events.map(scheduleCategory)))], [days]);
+  const allCategories = useMemo(() => {
+    const dayCategories = days.flatMap(day => day.events.map(scheduleCategory));
+    const orderedGlobal = availableEventCategories(eventCategories);
+    const ordered = orderedGlobal.filter(cat => dayCategories.some(item => item.toLowerCase() === cat.toLowerCase()));
+    return [...new Set([...ordered, ...dayCategories])];
+  }, [days, eventCategories]);
   const effectiveFilter = allCategories.includes(activeFilter) ? activeFilter : 'All';
   const visibleDays = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();

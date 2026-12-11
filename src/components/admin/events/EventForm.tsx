@@ -10,7 +10,7 @@ import { EventAIGenerator, EventFormState } from './EventAIGenerator';
 import { StructuredRulesEditor } from './StructuredRulesEditor';
 import { RuleSection } from '../../../utils/rulesUtils';
 import { EventPosterPreview } from './EventPosterPreview';
-import { EVENT_CATEGORIES, eventCategory, EVENT_POSTER_ASPECT } from '../../../utils/eventPresentation';
+import { EVENT_POSTER_ASPECT, availableEventCategories, eventCategoryLabel } from '../../../utils/eventPresentation';
 
 interface Staff {
   name: string;
@@ -34,26 +34,28 @@ export const EventForm: React.FC<EventFormProps> = ({
   initialRulesSections,
   initialCoordinators,
   isEditing,
+  eventCategories = [],
   onSave,
   onCancel
 }) => {
+  const categoryOptions = availableEventCategories(eventCategories, initialData.category ? [{ category: initialData.category }] : []);
   const [activeTab, setActiveTab] = useState<TabKey>('general');
-  const [formData, setFormData] = useState<EventFormState>({ ...initialData, category: eventCategory(initialData.category) });
+  const [formData, setFormData] = useState<EventFormState>({ ...initialData, category: eventCategoryLabel(initialData.category, eventCategories) });
   const [rulesSections, setRulesSections] = useState<RuleSection[]>(initialRulesSections);
   const [draftCoordinators, setDraftCoordinators] = useState<Staff[]>(initialCoordinators);
   const [newCoordinator, setNewCoordinator] = useState({ name: '', phone: '' });
 
   useEffect(() => {
-    setFormData({ ...initialData, category: eventCategory(initialData.category) });
+    setFormData({ ...initialData, category: eventCategoryLabel(initialData.category, eventCategories) });
     setRulesSections(initialRulesSections);
     setDraftCoordinators(initialCoordinators);
-  }, [initialData, initialRulesSections, initialCoordinators]);
+  }, [initialData, initialRulesSections, initialCoordinators, eventCategories]);
 
   const handleAiGenerated = (data: Partial<EventFormState>) => {
     setFormData(prev => ({
       ...prev,
       title: data.title || prev.title,
-      category: eventCategory(data.category || prev.category),
+      category: eventCategoryLabel(data.category || prev.category, eventCategories),
       description: data.description || prev.description,
       date: data.date || prev.date,
       time: data.time || prev.time,
@@ -141,12 +143,12 @@ export const EventForm: React.FC<EventFormProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">Category</label>
                   <select
-                    value={eventCategory(formData.category)}
+                    value={eventCategoryLabel(formData.category, eventCategories)}
                     onChange={e => updateField('category', e.target.value)}
                     className="w-full px-4 py-3 bg-black/20 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 text-white transition-all appearance-none"
                   >
                     <option value="" className="bg-[#181824]">Select</option>
-                    {EVENT_CATEGORIES.map(category => <option key={category} value={category} className="bg-[#181824]">{category}</option>)}
+                    {categoryOptions.map(category => <option key={category} value={category} className="bg-[#181824]">{category}</option>)}
                   </select>
                 </div>
                 <div className="flex items-center gap-4 mt-auto pb-4">

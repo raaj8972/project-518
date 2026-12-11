@@ -1,5 +1,7 @@
 .artist-profile-dialog{--profile-gold:#dfb36a;color:#f4e9d1;background:#06100b;border:1px solid #b79a5d;border-radius:12px;width:min(860px,calc(100% - 32px));max-width:none;max-height:92dvh;padding:0;overflow:hidden;font-family:'Geist Variable',Arial,sans-serif;box-shadow:0 30px 100px #010704a6;}
-.artist-profile-dialog[open]{display:flex;flex-direction:column;}
+.artist-profile-dialog:not(.artist-profile-inline){position:fixed;inset:0;margin:auto;height:fit-content;}
+/* Keep flex layout on .artist-profile-shell so Safari does not collapse dialog auto-margin centering. */
+.artist-profile-dialog[open]{display:block;}
 .artist-profile-dialog::backdrop{background:#010704d9;backdrop-filter:blur(7px);}
 .artist-profile-dialog *{box-sizing:border-box;}
 .artist-profile-dialog button,.artist-profile-dialog a{-webkit-tap-highlight-color:transparent;}
